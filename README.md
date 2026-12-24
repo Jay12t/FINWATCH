@@ -22,8 +22,20 @@ Prerequisites: Java 21, Node.js 24, npm, and Docker Desktop with Docker Compose.
 3. Check backend health at <http://localhost:8080/actuator/health> and the
    frontend at <http://localhost:5173>.
 
-The backend and API documentation are not yet feature-complete. Business
-endpoints remain denied until authentication and authorization are implemented.
+The backend identity stage provides registration, login/logout, current-session,
+email-verification, and password-recovery endpoints under `/api/v1/auth`.
+Business APIs other than authentication still require a session and are denied
+until their capabilities are implemented. The dashboard has not yet been
+connected to authenticated account data.
+
+Verification and recovery email delivery requires SMTP. Configure
+`FINWATCH_EMAIL_SMTP_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+`SMTP_PASSWORD`, and `FINWATCH_EMAIL_FROM` in the untracked local `.env` only
+after obtaining valid mail-provider settings. Never commit those values.
+Leave SMTP disabled until configured; registration and recovery return an
+explicit service-unavailable response while email delivery is unavailable.
+For local plain-HTTP development, `SESSION_COOKIE_SECURE=false`; production
+should retain secure cookies and use HTTPS.
 
 ## Tests
 

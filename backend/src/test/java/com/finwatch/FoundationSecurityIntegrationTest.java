@@ -1,13 +1,22 @@
 package com.finwatch;
 
+import com.finwatch.account.application.FinancialAccountRepository;
+import com.finwatch.account.application.FinancialAccountLedgerProvisioner;
+import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
+import com.finwatch.identity.application.FinwatchUserPrincipal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.Optional;
+import java.util.UUID;
 
 @SpringBootTest(
         properties = {
@@ -19,6 +28,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class FoundationSecurityIntegrationTest {
 
+    @MockBean
+    private JdbcIdentityRepository identityRepository;
+
+    @MockBean
+    private FinancialAccountRepository financialAccountRepository;
+
+    @MockBean
+    private FinancialAccountLedgerProvisioner financialAccountLedgerProvisioner;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -29,8 +47,33 @@ class FoundationSecurityIntegrationTest {
     }
 
     @Test
-    void businessApiIsDeniedUntilAuthenticationIsImplemented() throws Exception {
+    void businessApiRequiresAnAuthenticatedSession() throws Exception {
         mockMvc.perform(get("/api/v1/accounts"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void csrfBootstrapIsPublic() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/csrf"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void authenticatedSessionWithOldCredentialVersionIsRejected() throws Exception {
+        UUID userId = UUID.randomUUID();
+        FinwatchUserPrincipal stalePrincipal = new FinwatchUserPrincipal(
+                userId,
+                UUID.randomUUID(),
+                "person@example.com",
+                "Person",
+                "hashed-password",
+                "OWNER",
+                0,
+                true);
+        org.mockito.Mockito.when(identityRepository.findCredentialVersion(userId))
+                .thenReturn(Optional.of(1));
+
+        mockMvc.perform(get("/api/v1/auth/me").with(user(stalePrincipal)))
+                .andExpect(status().isUnauthorized());
     }
 }

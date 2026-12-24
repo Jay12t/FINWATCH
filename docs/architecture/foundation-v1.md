@@ -2,11 +2,11 @@
 
 ## Scope
 
-FINWATCH starts as a modular monolith: one deployable Spring Boot backend,
-one React/TypeScript frontend, and a MySQL database. Module boundaries and
-dependency direction are explicit so a module can be extracted later when
-operational evidence justifies it. This foundation does not implement business
-workflows or connect to real financial providers.
+FINWATCH is a modular monolith: one Spring Boot backend, one React/TypeScript
+frontend, and a MySQL database. Module boundaries and dependency direction
+remain explicit so a module can be extracted later when operational evidence
+justifies it. Identity and personal-tenant bootstrapping are implemented, and
+the first manually managed financial-account workflows are now available.
 
 Ghana Card identity verification and financial account discovery are separate
 capabilities. Identity verification must not imply that a bank or mobile-money
@@ -49,9 +49,12 @@ Planned modules:
 - `identity`: authenticated principals and identity verification records;
   Ghana Card verification is distinct from account discovery.
 - `enterprise`: tenants, memberships, and tenant-scoped roles.
-- `accounts`: financial account metadata and ownership.
-- `transactions`: immutable posted ledger transactions, reversals, and
-  idempotent posting.
+- `account`: manually registered financial account metadata, tenant ownership,
+  tracking controls, and controlled archival. No bank or mobile-money
+  connection is implied or provided.
+- `ledger`: tenant-scoped ledger accounts, categories, transaction headers,
+  journal entries, and append-only ledger audit events. Transaction posting
+  and reversal APIs remain a later stage.
 - `consent`: purpose- and scope-bound grants, expiry, and revocation.
 - `providers`: provider-neutral ports and future authorized adapters; no live
   or simulated provider integration is included in this foundation.
@@ -66,14 +69,32 @@ trees and speculative abstractions.
 
 ## Security boundaries
 
-- Spring Security is the API security boundary. Only explicitly public health
-  and API documentation routes are allowed without an authenticated principal;
-  unimplemented business endpoints are denied.
+- Spring Security is the API security boundary. Health, API documentation, and
+  the explicitly public identity actions are accessible without a session.
+  Other `/api/v1/**` endpoints require an authenticated principal; unimplemented
+  business endpoints remain denied.
+- Browser authentication uses server-side Spring Security sessions in
+  HttpOnly, SameSite=Lax cookies. Mutating requests require a CSRF token from
+  `GET /api/v1/auth/csrf`. Production cookies default to Secure; local Compose
+  can override this for plain HTTP development.
+- Passwords use BCrypt. Verification and password-recovery tokens are generated
+  with secure randomness and stored only as SHA-256 hashes with expirations and
+  single-use consumption. Email delivery uses an optional SMTP adapter; those
+  workflows return service-unavailable until SMTP is explicitly configured.
+- Public registration uses a generic response for duplicate addresses. Password
+  reset increments a persisted credential version; authenticated requests compare
+  the session's version with the user's current version and reject stale sessions.
 - Authentication establishes a principal. Application use cases separately
   enforce role, resource ownership, tenant membership, and consent checks.
 - Tenant context is derived from authenticated membership, never trusted solely
   from a caller-supplied tenant identifier. Tenant-scoped queries and database
   constraints prevent cross-tenant references.
+- Financial-account routes take tenant context only from the authenticated
+  `FinwatchUserPrincipal`. Account reads and updates are scoped by both account
+  ID and tenant ID; an account in another tenant is reported as not found.
+- Financial accounts have an optional ASSET/LIABILITY class (existing account
+  clients default to ASSET). Each insert receives exactly one tenant-linked
+  ledger account. Tenant/account composite keys constrain ledger references.
 - Identity verification, financial account discovery, and provider
   authorization are separate states and permissions.
 - Provider access requires valid consent for the specific purpose and scope.
@@ -86,17 +107,23 @@ trees and speculative abstractions.
 
 ## Financial ledger and data relationships
 
-Planned relationships:
+Relationships:
 
 ```text
-identity_subject ── tenant_membership ── tenant
+user ── tenant_membership ── tenant
                          └── membership_role
 
-identity_subject / tenant ── financial_account
-                                  └── ledger_entry ── ledger_transaction
-                                                          └── reversal_of
+user ── email_verification_token
+user ── password_reset_token
 
-identity_subject / tenant ── consent_record ── provider_connection
+tenant ── financial_account
+                    └── ledger_account ── ledger_entry ── financial_transaction
+                                                         └── reversal_of
+
+tenant ── transaction_category ── financial_transaction
+tenant ── ledger_audit_event
+
+user / tenant ── consent_record ── provider_connection
                                                    └── financial_account (optional)
 
 module actions ── audit_event
@@ -113,6 +140,33 @@ module actions ── audit_event
   constraint so retries cannot post twice.
 - Tenant identifiers accompany relevant foreign keys and uniqueness constraints.
   Application tests cover cross-tenant access denial.
+- Each new user receives a personal tenant and an OWNER membership. The
+  authenticated principal carries that tenant ID; account use cases derive
+  ownership from this principal rather than accept an arbitrary tenant or user
+  ID from request data.
+- `financial_accounts` references `tenants` and stores type, provider label,
+  currency, `DECIMAL(24,8)` projected balance, status, tracking inclusion,
+  ASSET/LIABILITY class, and timestamps. Account names are not unique.
+  Deactivation and tracking exclusion update metadata only. Removal is a soft
+  archive, allowed only at zero balance; the database row remains available for
+  retained and future-linked history.
+- Account types are BANK, MOBILE_MONEY, CASH_WALLET, SAVINGS, INVESTMENT, and
+  CRYPTOCURRENCY. Account registration is manual; no provider connection is
+  created by account CRUD.
+- V5 creates one `ledger_account` per financial account and supports system
+  accounts for opening equity, income, expenses, clearing, and balance
+  adjustments. System rows use a null ASSET/LIABILITY class and an explicit
+  system-account code.
+- Existing V4 balances are preserved as-is and migrated to balanced
+  `OPENING_BALANCE` journals. Existing account types are classified ASSET;
+  negative balances become credit-side opening entries. The
+  `v_ledger_balance_reconciliation` view compares posted-ledger balances with
+  the financial-account balance projection.
+- V5 database triggers require draft-to-posted journals to balance with at
+  least two entries in one currency, prevent changes to posted transactions and
+  entries, and make ledger audit events append-only. Opening-balance entries
+  and account projections are written in one transaction for newly created
+  accounts.
 - Audit data is append-only, access-restricted, and retained separately from
   ordinary operational logs.
 - Flyway is the sole schema versioning mechanism; ORM schema generation is not
@@ -133,14 +187,22 @@ service readiness without exposing business data.
 
 - JUnit 5 unit tests cover domain rules and financial calculations.
 - Spring Boot integration tests exercise the application and Flyway against
-  MySQL through Testcontainers.
-- Transaction tests cover balance, atomic persistence, immutable posting,
-  reversals, idempotency, and audit records.
+  MySQL through Testcontainers, including a populated V1–V4-to-V5 upgrade.
+- Ledger domain tests cover normal-side balance effects, positive monetary
+  amounts, equal debit/credit totals, and cross-currency rejection. Database
+  tests cover opening-balance preservation, tenant-scoped constraints, and
+  append-only audit/posted-entry behavior. Transaction posting and reversal
+  workflow tests remain for the later API stage.
 - Security tests cover authentication, role checks, ownership, tenant
   isolation, and consent requirements.
 - Frontend tests cover shared UI/API behavior and critical flows.
 - Docker-dependent tests are explicitly skipped when Docker is unavailable;
   a skipped test is not a passing integration verification.
+
+Identity, account management, and the ledger foundation are implemented.
+Normal transaction creation/posting/reversal APIs, profile image handling,
+notification preferences, and database-backed dashboard analytics remain
+unimplemented.
 
 ## Docker, secrets, and recovery
 
@@ -150,6 +212,13 @@ untracked `.env`; `.env.example` contains variable names without secret values.
 Production secrets belong in a managed secret store, not Compose files or
 container images.
 
+V5 uses MySQL triggers for ledger invariants. Testcontainers starts MySQL with
+`--log-bin-trust-function-creators=1` because the default test user cannot
+create triggers while binary logging is enabled. Production database operators
+must enable `log_bin_trust_function_creators` under controlled migration
+privileges before applying V5; keep binary logging enabled and restrict trigger
+DDL to the migration role.
+
 Backups must include the MySQL data and migration/version metadata, be
 encrypted in transit and at rest, have access controls and retention policies,
 and be periodically restore-tested. A backup is not considered verified until
@@ -158,17 +227,24 @@ data should be excluded or handled under their own retention policy.
 
 ## Milestones
 
-1. **Foundation:** backend/frontend build scaffolds, secure baseline,
-   datasource configuration, Flyway bootstrap, Compose development services,
-   and initial automated tests.
-2. **Identity and tenant security:** authentication, authorization,
-   memberships, ownership checks, and tenant isolation.
-3. **Financial ledger:** decimal-safe balanced posting, immutability,
-   reversals, idempotency, and audit persistence.
-4. **Consent and provider boundary:** consent lifecycle and provider-neutral
+1. **Foundation:** backend/frontend build scaffolds, datasource configuration,
+   Flyway bootstrap, Compose services, and initial tests.
+2. **Identity and tenant security:** password registration/login/logout,
+   verification and recovery workflows, session/CSRF security, and personal
+   tenant memberships. Authenticated frontend flows and broader role/tenant
+   administration are follow-on work.
+3. **Financial accounts:** per-tenant manual account CRUD, tracking/exclusion
+   controls, ownership enforcement, and controlled archival. Implemented with
+   MySQL migration V4 and Testcontainers isolation tests.
+4. **Ledger foundation:** tenant-linked ledger accounts, V5 populated-data
+   migration, accounting domain rules, append-only audit, and balance
+   reconciliation. Implemented; transaction workflows remain next.
+5. **Financial transactions:** decimal-safe posting, immutability, reversals,
+   idempotency, and transaction API.
+6. **Consent and provider boundary:** consent lifecycle and provider-neutral
    contracts; live integrations require separate authorization and review.
-5. **Product capabilities:** analytics, notifications, financial advisory, and
-   enterprise workflows, prioritized by explicit requirements.
+7. **Product capabilities:** database-backed dashboard, profile/settings,
+   analytics, notifications, financial advisory, and enterprise workflows.
 
 Milestones are implemented and tested one at a time. Do not advance to the next
 milestone without reporting the current files, decisions, commands, and test

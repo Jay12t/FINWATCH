@@ -18,7 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DatabaseMigrationIntegrationTest {
 
     @Container
-    private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4");
+    private static final MySQLContainer<?> MYSQL =
+            new MySQLContainer<>("mysql:8.4").withCommand("--log-bin-trust-function-creators=1");
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -35,12 +36,46 @@ class DatabaseMigrationIntegrationTest {
 
     @Test
     void appliesFoundationMigrationToMysql() {
-        Integer tenantTableCount = jdbcTemplate.queryForObject(
+        Integer requiredTableCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables "
-                        + "WHERE table_schema = DATABASE() AND table_name = 'tenants'",
+                        + "WHERE table_schema = DATABASE() "
+                        + "AND table_name IN ('tenants', 'users', 'tenant_memberships', "
+                        + "'email_verification_tokens', 'password_reset_tokens', 'financial_accounts', "
+                        + "'ledger_accounts', 'transaction_categories', 'financial_transactions', "
+                        + "'ledger_entries', 'ledger_audit_events')",
                 Integer.class);
+        Integer credentialVersionColumnCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'users' "
+                        + "AND column_name = 'credential_version'",
+                Integer.class);
+        Integer accountClassColumnCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'financial_accounts' "
+                        + "AND column_name = 'account_class'",
+                Integer.class);
+        Integer balancePrecision = jdbcTemplate.queryForObject(
+                "SELECT numeric_precision FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'financial_accounts' "
+                        + "AND column_name = 'current_balance'",
+                Integer.class);
+        Integer balanceScale = jdbcTemplate.queryForObject(
+                "SELECT numeric_scale FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'financial_accounts' "
+                        + "AND column_name = 'current_balance'",
+                Integer.class);
+        Integer reconciliationViewCount = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.views "
+                                + "WHERE table_schema = DATABASE() "
+                                + "AND table_name = 'v_ledger_balance_reconciliation'",
+                        Integer.class);
 
-        assertThat(tenantTableCount).isEqualTo(1);
-        assertThat(flyway.info().applied()).isNotEmpty();
+        assertThat(requiredTableCount).isEqualTo(11);
+        assertThat(credentialVersionColumnCount).isEqualTo(1);
+        assertThat(accountClassColumnCount).isEqualTo(1);
+        assertThat(balancePrecision).isEqualTo(24);
+        assertThat(balanceScale).isEqualTo(8);
+        assertThat(reconciliationViewCount).isEqualTo(1);
+        assertThat(flyway.info().applied()).hasSize(5);
     }
 }

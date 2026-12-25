@@ -2,11 +2,13 @@ import { useState } from "react";
 import { listAccounts } from "../api/accountApi";
 import { getDashboard, type Dashboard } from "../api/dashboardApi";
 import { findInsights, hasUsual, insightRanges, usualMonths } from "../utils/insights";
+import { useIsPhone } from "../utils/useIsPhone";
 import { useLoaded } from "../utils/useLoaded";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
+import { PhoneInsights } from "./PhoneInsights";
 
 interface InsightsPageProps {
   onOpenAccounts: () => void;
@@ -26,6 +28,7 @@ async function loadInsights() {
 }
 
 export function InsightsPage({ onOpenAccounts, onOpenTransactions }: InsightsPageProps) {
+  const isPhone = useIsPhone();
   const [currency, setCurrency] = useState("");
   const { data, error, retry } = useLoaded("insights", loadInsights, "Your insights could not be loaded.");
 
@@ -68,7 +71,20 @@ export function InsightsPage({ onOpenAccounts, onOpenTransactions }: InsightsPag
 
   return (
     <section aria-label="Insights" className="accounts-page">
-      {currencies.length > 1 && (
+      {currencies.length > 1 && (isPhone ? (
+        <div aria-label="Currency" className="phone-chips" role="group">
+          {currencies.map((item) => (
+            <button
+              aria-pressed={item.currency === summary.currency}
+              key={item.currency}
+              onClick={() => setCurrency(item.currency)}
+              type="button"
+            >
+              {item.currency}
+            </button>
+          ))}
+        </div>
+      ) : (
         <div className="overview-filters">
           <div className="form-field">
             <label className="field-label" htmlFor="insights-currency">Currency</label>
@@ -82,7 +98,7 @@ export function InsightsPage({ onOpenAccounts, onOpenTransactions }: InsightsPag
             </select>
           </div>
         </div>
-      )}
+      ))}
       {insights.length === 0 ? (
         <EmptyState
           title="Nothing to show yet"
@@ -91,7 +107,7 @@ export function InsightsPage({ onOpenAccounts, onOpenTransactions }: InsightsPag
         >
           <Button onClick={onOpenTransactions}>Go to transactions</Button>
         </EmptyState>
-      ) : (
+      ) : isPhone ? <PhoneInsights insights={insights} key={summary.currency} /> : (
         <ul aria-label="What your records show" className="insight-list">
           {insights.map((insight) => (
             <li className="surface-card" key={insight.id}>

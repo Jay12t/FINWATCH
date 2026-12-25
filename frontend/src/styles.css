@@ -6091,6 +6091,159 @@ body::before {
   }
 }
 
+/* Insights on a phone: one large card at a time, with the edge of the next showing there is more. */
+.phone-insights {
+  display: grid;
+  gap: 14px;
+}
+
+.phone-insights ul {
+  display: flex;
+  gap: 12px;
+  margin: 0 -18px;
+  padding: 4px 18px 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+  scroll-behavior: smooth;
+  scroll-padding-inline: 18px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.phone-insights ul::-webkit-scrollbar {
+  display: none;
+}
+
+.phone-insights li {
+  display: flex;
+  min-height: 300px;
+  flex: 0 0 88%;
+  flex-direction: column;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: var(--glass);
+  box-shadow: var(--glass-shine), var(--shadow-card);
+  position: relative;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.phone-insights li:only-child {
+  flex-basis: 100%;
+}
+
+.phone-insight-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  margin-bottom: auto;
+  border-radius: 18px;
+  background: var(--lemon);
+  color: #111111;
+  place-content: center;
+}
+
+.phone-insights h2 {
+  overflow-wrap: anywhere;
+  margin: 28px 0 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.phone-insights p {
+  overflow-wrap: anywhere;
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.phone-insight-first {
+  position: absolute;
+  top: 36px;
+  right: 24px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--glass-well);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.phone-insight-steps {
+  display: grid;
+  grid-template-columns: 48px 1fr auto 48px;
+  align-items: center;
+  gap: 8px;
+}
+
+.phone-insight-steps button {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--glass);
+  box-shadow: var(--glass-shine);
+  color: var(--text);
+  cursor: pointer;
+  place-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.phone-insight-steps button:not(:disabled):active {
+  background: var(--lemon);
+  color: #111111;
+}
+
+.phone-insight-steps button:disabled {
+  cursor: not-allowed;
+  opacity: .3;
+}
+
+.phone-insight-dots {
+  display: flex;
+  gap: 6px;
+  padding-left: 8px;
+}
+
+.phone-insight-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--muted);
+  opacity: .4;
+  transition: width .2s ease;
+}
+
+.phone-insight-dots .current {
+  width: 22px;
+  background: var(--lemon);
+  opacity: 1;
+}
+
+.phone-insight-count {
+  padding-right: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-insights ul {
+    scroll-behavior: auto;
+  }
+
+  .phone-insight-dots i {
+    transition: none;
+  }
+}
+
 /* Paper is white whatever the chosen theme, and holds only the report itself. */
 @media print {
   :root,

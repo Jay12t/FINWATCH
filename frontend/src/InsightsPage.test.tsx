@@ -179,4 +179,39 @@ describe("insights page", () => {
     show();
     expect(await screen.findByText("No tracked accounts")).toBeTruthy();
   });
+
+  it("on a phone shows cards to swipe or step through, most important first", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    show();
+    const track = await screen.findByRole("list", { name: "What your records show" });
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles[0]).toMatch(/than this time last month|the same as this time last month/);
+    expect(track.children[0].textContent).toContain("Most important");
+    expect(screen.getAllByText("Most important")).toHaveLength(1);
+
+    // The test browser has no layout, so give the cards the places a phone would.
+    Array.from(track.children).forEach((card, index) =>
+      Object.defineProperty(card, "offsetLeft", { value: 18 + index * 300 }));
+    Object.defineProperty(track, "clientWidth", { value: 390 });
+    Object.defineProperty(track, "scrollWidth", { value: 36 + titles.length * 300 });
+    const position = (index: number) => screen.getByText(`${index} of ${titles.length}`);
+
+    expect((screen.getByRole("button", { name: "Previous insight" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Next insight" }));
+    expect(track.scrollLeft).toBe(300);
+    expect(position(2)).toBeTruthy();
+
+    track.scrollLeft = 10;
+    fireEvent.scroll(track);
+    expect(position(1)).toBeTruthy();
+    track.scrollLeft = 36 + titles.length * 300 - 390;
+    fireEvent.scroll(track);
+    expect(position(titles.length)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Next insight" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "USD" }));
+    expect(screen.getByText("Nothing to show yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "GHS" }));
+    expect(position(1)).toBeTruthy();
+  });
 });

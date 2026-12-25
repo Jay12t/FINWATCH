@@ -122,6 +122,21 @@ describe("FINWATCH application shell", () => {
     expect(window.location.pathname).toBe(policyPath);
   });
 
+  it("lets a signed-in person read both policies and return to Overview", async () => {
+    vi.stubGlobal("scrollTo", vi.fn(() => Promise.resolve()));
+    window.history.replaceState(null, "", "/terms");
+    render(<App />);
+
+    expect(screen.getByRole("heading", { name: "Terms of Service", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toContain("draft");
+    expect(screen.getByRole("heading", { name: /Not financial advice/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Read the Privacy Policy" }));
+    expect(window.location.pathname).toBe("/privacy");
+    expect(screen.getByRole("heading", { name: /What we store/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to FINWATCH" }));
+    expect(await screen.findByRole("heading", { name: "Overview", level: 1 })).toBeTruthy();
+  });
+
   it("keeps Light, Dark and System theme switching available on public landing and auth pages", async () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       if (String(input).includes("/api/v1/auth/me")) {

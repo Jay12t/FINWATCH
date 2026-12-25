@@ -335,9 +335,9 @@ export function AuthPage({
                       type="checkbox"
                     />
                     <span>
-                      I agree to the <a href={import.meta.env.VITE_TERMS_URL || "/terms"}>Terms of Service</a>
-                      {" "}and acknowledge the <a href={import.meta.env.VITE_PRIVACY_URL || "/privacy"}>Privacy Policy</a>.
-                      Development policy placeholders are not legally approved.
+                      I agree to the <a href={import.meta.env.VITE_TERMS_URL || "/terms"} rel="noreferrer" target="_blank">Terms of Service</a>
+                      {" "}and acknowledge the <a href={import.meta.env.VITE_PRIVACY_URL || "/privacy"} rel="noreferrer" target="_blank">Privacy Policy</a>.
+                      Both are drafts for now.
                     </span>
                   </label>
                 </>

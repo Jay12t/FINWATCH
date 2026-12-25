@@ -31,8 +31,8 @@ finwatch:
   frontend-origins: ${FRONTEND_ORIGINS:${FRONTEND_ORIGIN:http://localhost:5173},http://127.0.0.1:5173}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   legal:
-    terms-version: ${FINWATCH_TERMS_VERSION:development-placeholder-v1}
-    privacy-version: ${FINWATCH_PRIVACY_VERSION:development-placeholder-v1}
+    terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-25}
+    privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-25}
   email:
     smtp:
       enabled: ${FINWATCH_EMAIL_SMTP_ENABLED:false}

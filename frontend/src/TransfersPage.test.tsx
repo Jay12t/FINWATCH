@@ -185,6 +185,40 @@ describe("transfers page", () => {
     expect(requests.at(-1)?.url.searchParams.get("page")).toBe("1");
   });
 
+  it("on a phone groups transfers by day, swaps the accounts and records the right direction", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    history = page([{ ...transfer, id: "new", occurredOn: localDate() }, transfer]);
+    const onStarted = vi.fn();
+    render(<TransfersPage onOpenAccounts={vi.fn()} onStarted={onStarted} startAdding />);
+
+    expect(await screen.findByRole("dialog", { name: "New transfer" })).toBeTruthy();
+    expect(onStarted).toHaveBeenCalledOnce();
+    type("Amount (GHS)", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Swap accounts" }));
+    expect(screen.getByLabelText<HTMLSelectElement>("From account").value).toBe("wallet");
+    expect(screen.getByLabelText<HTMLSelectElement>("To account").value).toBe("bank");
+    expect(document.getElementById("transfer-source-balance")?.textContent).toBe("Balance GHS 20.00After GHS 15.00");
+    const check = await review("5");
+    fireEvent.click(check.getByRole("button", { name: "Confirm transfer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(String(posts()[0].init.body))).toMatchObject({
+      sourceAccountId: "wallet", destinationAccountId: "bank", amount: "5",
+    });
+
+    const list = within(await screen.findByRole("group", { name: "Transfers" }));
+    expect(list.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Today", "14 Mar 2026"]);
+    fireEvent.click(within(list.getByRole("region", { name: "14 Mar 2026" })).getByRole("button", { name: /Main bank ?to MoMo wallet ?GHS 120.50/ }));
+    expect(await screen.findByRole("dialog", { name: "Transfer details" })).toBeTruthy();
+    expect(await screen.findByText("MM-42")).toBeTruthy();
+  });
+
+  it("does not open the shortcut's form without two matching accounts", async () => {
+    accounts = [account("bank", "Main bank", 500.25)];
+    render(<TransfersPage onOpenAccounts={vi.fn()} startAdding />);
+    expect(await screen.findByText("You need two matching accounts")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("explains when there is no matching pair of accounts", async () => {
     accounts = accounts.slice(1);
     const onOpenAccounts = vi.fn();

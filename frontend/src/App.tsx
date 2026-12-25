@@ -139,7 +139,8 @@ export function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [addingTransaction, setAddingTransaction] = useState(false);
+  // The page whose form a shortcut on Overview asked for.
+  const [openFormOn, setOpenFormOn] = useState<"" | "Transactions" | "Transfers">("");
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -224,16 +225,18 @@ export function App() {
     return <SessionFailure message={sessionError} onRetry={() => void checkSession()} />;
   }
 
+  if (policyPaths.has(pathname)) {
+    return (
+      <PolicyPage
+        policy={pathname === "/terms" ? "terms" : "privacy"}
+        onBack={() => navigate("/")}
+        onOpen={(policy) => navigate(`/${policy}`)}
+      />
+    );
+  }
+
   // A reset link must open its page even in a browser that is already signed in.
   if (!user || authView === "reset-password") {
-    if (policyPaths.has(pathname)) {
-      return (
-        <PolicyPage
-          policy={pathname === "/terms" ? "terms" : "privacy"}
-          onBack={() => navigate("/register")}
-        />
-      );
-    }
     if (pathname === "/") {
       return (
         <LandingPage
@@ -317,11 +320,14 @@ export function App() {
           onOpenAccount={(id) => navigate(`${pathForSection("Accounts")}?account=${encodeURIComponent(id)}`)}
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
           onAddTransaction={() => {
-            setAddingTransaction(true);
+            setOpenFormOn("Transactions");
             navigate(pathForSection("Transactions"));
           }}
           onOpenReports={() => navigate(pathForSection("Reports"))}
-          onOpenTransfers={() => navigate(pathForSection("Transfers"))}
+          onOpenTransfers={() => {
+            setOpenFormOn("Transfers");
+            navigate(pathForSection("Transfers"));
+          }}
           onOpenSavings={() => navigate(pathForSection("Savings"))}
           onOpenTransactions={() => navigate(pathForSection("Transactions"))}
         />
@@ -350,12 +356,16 @@ export function App() {
         <TransactionsPage
           initialAccountId={accountParameter}
           key={accountParameter}
-          onStarted={() => setAddingTransaction(false)}
-          startAdding={addingTransaction}
+          onStarted={() => setOpenFormOn("")}
+          startAdding={openFormOn === "Transactions"}
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
         />
       ) : section === "Transfers" ? (
-        <TransfersPage onOpenAccounts={() => navigate(pathForSection("Accounts"))} />
+        <TransfersPage
+          onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+          onStarted={() => setOpenFormOn("")}
+          startAdding={openFormOn === "Transfers"}
+        />
       ) : section === "Reports" ? (
         <ReportsPage onOpenAccounts={() => navigate(pathForSection("Accounts"))} />
       ) : section === "Insights" ? (

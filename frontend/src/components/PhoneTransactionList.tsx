@@ -1,15 +1,11 @@
 import { useState } from "react";
 import type { Transaction } from "../api/transactionApi";
-import { formatDate, localDate } from "../utils/dates";
+import { formatDate } from "../utils/dates";
+import { dayName, groupByDay } from "../utils/days";
 import { formatMoney } from "../utils/money";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { typeLabels } from "./TransactionRow";
-
-function dayName(date: string): string {
-  if (date === localDate()) return "Today";
-  return date === localDate(-1) ? "Yesterday" : formatDate(date);
-}
 
 /** Records under the day they happened, newest first as the server sends them. Tapping one shows the rest. */
 export function PhoneTransactionList({ label, transactions, busy = false, onReverse }: {
@@ -19,12 +15,7 @@ export function PhoneTransactionList({ label, transactions, busy = false, onReve
   onReverse?: (transaction: Transaction) => void;
 }) {
   const [openKey, setOpenKey] = useState("");
-  const days: { date: string; items: Transaction[] }[] = [];
-  for (const transaction of transactions) {
-    const last = days[days.length - 1];
-    if (last?.date === transaction.occurredOn) last.items.push(transaction);
-    else days.push({ date: transaction.occurredOn, items: [transaction] });
-  }
+  const days = groupByDay(transactions);
 
   return (
     <div aria-label={label} className="phone-days" role="group">

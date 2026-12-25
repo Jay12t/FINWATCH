@@ -5596,6 +5596,159 @@ body::before {
   }
 }
 
+/* Phone transfer form: the amount leads, then the two accounts with a button to swap them. */
+.transfer-amount-field .field-label {
+  display: block;
+  text-align: center;
+}
+
+.transfer-amount-field .text-input {
+  min-height: 68px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  text-align: center;
+}
+
+.transfer-route {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+
+.transfer-route > .form-field {
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--glass);
+  box-shadow: var(--glass-shine);
+}
+
+.transfer-route > .form-field .select-control {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+.transfer-route > .form-field .field-hint {
+  padding-right: 58px;
+}
+
+.transfer-route > button {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 16px;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  border: 4px solid var(--surface-raised);
+  border-radius: 50%;
+  background: var(--lemon);
+  color: #111111;
+  cursor: pointer;
+  place-content: center;
+  transform: translateY(-50%) rotate(90deg);
+  transition: transform .2s ease;
+}
+
+.transfer-route > button:active {
+  transform: translateY(-50%) rotate(270deg);
+}
+
+@media (max-width: 720px) {
+  .transfers-page .accounts-toolbar {
+    align-items: center;
+    flex-direction: row;
+  }
+
+  .transfers-page .accounts-toolbar > .button {
+    width: auto;
+    min-height: 46px;
+    flex: 0 0 auto;
+    border-radius: 23px;
+  }
+}
+
+/* Terms and Privacy: long text, so a comfortable line length and clear headings. */
+.policy-card {
+  width: min(100%, 760px);
+  gap: 26px;
+}
+
+.policy-card section,
+.policy-card header {
+  display: grid;
+  gap: 10px;
+}
+
+.policy-card h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.policy-card ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.policy-card li::marker {
+  color: var(--accent-text);
+}
+
+.policy-card .policy-summary {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--glass);
+  box-shadow: var(--glass-shine);
+}
+
+.policy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.settings-policies {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin: 22px 0 0;
+  font-size: 13px;
+}
+
+.settings-policies a {
+  padding: 8px 0;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .policy-page {
+    padding: 12px;
+  }
+
+  .policy-card {
+    padding: 24px 18px;
+  }
+}
+
 /* Paper is white whatever the chosen theme, and holds only the report itself. */
 @media print {
   :root,

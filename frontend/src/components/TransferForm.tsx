@@ -4,8 +4,10 @@ import { newIdempotencyKey } from "../api/transactionApi";
 import { createTransfer, type Transfer } from "../api/transferApi";
 import { formatDate, localDate } from "../utils/dates";
 import { addMoney, formatMoney, validTransactionAmount } from "../utils/money";
+import { useIsPhone } from "../utils/useIsPhone";
 import { FactList } from "./FactList";
 import { FormDialog } from "./FormDialog";
+import { Icon } from "./Icon";
 import { TextField } from "./TextField";
 
 interface TransferFormProps {
@@ -21,6 +23,7 @@ export function destinationsFor(source: FinancialAccount | undefined, accounts: 
 }
 
 export function TransferForm({ accounts, onClose, onSaved }: TransferFormProps) {
+  const isPhone = useIsPhone();
   // One key for this form: confirming again after a failure can never move the money twice.
   const [idempotencyKey] = useState(newIdempotencyKey);
   const [reviewing, setReviewing] = useState(false);
@@ -93,6 +96,44 @@ export function TransferForm({ accounts, onClose, onSaved }: TransferFormProps) 
     );
   }
 
+  function swapAccounts() {
+    setSourceId(destination?.id ?? sourceId);
+    setChosenDestinationId(sourceId);
+  }
+
+  const sourcePicker = (
+    <AccountPicker
+      accounts={accounts}
+      after={sourceAfter}
+      id="transfer-source"
+      label="From account"
+      onChange={setSourceId}
+      selected={source}
+    />
+  );
+  const destinationPicker = (
+    <AccountPicker
+      accounts={destinations}
+      after={destinationAfter}
+      id="transfer-destination"
+      label="To account"
+      onChange={setChosenDestinationId}
+      selected={destination}
+    />
+  );
+  const amountField = (
+    <TextField
+      autoComplete="off"
+      id="transfer-amount"
+      inputMode="decimal"
+      label={`Amount (${currency})`}
+      onChange={(event) => setAmount(event.target.value)}
+      placeholder="0.00"
+      required
+      value={amount}
+    />
+  );
+
   return (
     <FormDialog
       eyebrow="STEP 1 OF 2"
@@ -103,32 +144,24 @@ export function TransferForm({ accounts, onClose, onSaved }: TransferFormProps) 
       title="New transfer"
       validate={validate}
     >
-      <AccountPicker
-        accounts={accounts}
-        after={sourceAfter}
-        id="transfer-source"
-        label="From account"
-        onChange={setSourceId}
-        selected={source}
-      />
-      <AccountPicker
-        accounts={destinations}
-        after={destinationAfter}
-        id="transfer-destination"
-        label="To account"
-        onChange={setChosenDestinationId}
-        selected={destination}
-      />
-      <TextField
-        autoComplete="off"
-        id="transfer-amount"
-        inputMode="decimal"
-        label={`Amount (${currency})`}
-        onChange={(event) => setAmount(event.target.value)}
-        placeholder="0.00"
-        required
-        value={amount}
-      />
+      {isPhone ? (
+        <>
+          <div className="transfer-amount-field transaction-form-wide">{amountField}</div>
+          <div className="transfer-route transaction-form-wide">
+            {sourcePicker}
+            <button aria-label="Swap accounts" disabled={!destination} onClick={swapAccounts} type="button">
+              <Icon name="swap" size={19} />
+            </button>
+            {destinationPicker}
+          </div>
+        </>
+      ) : (
+        <>
+          {sourcePicker}
+          {destinationPicker}
+          {amountField}
+        </>
+      )}
       <TextField
         id="transfer-date"
         label="Date"

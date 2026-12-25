@@ -61,6 +61,11 @@ export function SettingsPage({
         </SettingsRow>
       </div>
 
+      <p className="settings-policies">
+        <a href="/terms" rel="noreferrer" target="_blank">Terms of Service</a>
+        <a href="/privacy" rel="noreferrer" target="_blank">Privacy Policy</a>
+      </p>
+
       {deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} onDeleted={onAccountDeleted} />}
     </div>
   );

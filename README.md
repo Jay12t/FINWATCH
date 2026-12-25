@@ -20,7 +20,7 @@ Prerequisites: Java 21, Node.js 24, npm, and Docker Desktop with Docker Compose.
    commit `.env` or use development credentials outside your machine.
 2. Start the services with `docker compose up --build`.
 3. Check backend health at <http://localhost:8080/actuator/health> and the
-   frontend at <http://localhost:5173/>.
+   frontend at <http://localhost:5173>.
 
 The backend identity stage provides registration, login/logout, current-session,
 email-verification, and password-recovery endpoints under `/api/v1/auth`.

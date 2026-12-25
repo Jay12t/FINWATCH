@@ -43,6 +43,21 @@ class BrandedEmailDeliveryTest {
     }
 
     @Test
+    void everyEmailShowsFinwatchAsTheSenderAndKeepsTheConfiguredAddress() throws Exception {
+        for (String configured : new String[] {
+                "owner@example.test", "Private Person <owner@example.test>", "\"Person, Private\" <owner@example.test>"}) {
+            EmailDelivery delivery = new SmtpEmailDeliveryConfiguration().emailDelivery(
+                    sender, configured, "https://app.example.test", "", "", "");
+
+            delivery.sendVerification("person@example.test", "042917");
+            assertThat(sender.sent.getHeader("From")).containsExactly("FINWATCH <owner@example.test>");
+            delivery.sendPasswordReset("person@example.test", "reset-token");
+            assertThat(sender.sent.getHeader("From")).containsExactly("FINWATCH <owner@example.test>");
+            assertThat(sender.sent.getFrom()).hasSize(1);
+        }
+    }
+
+    @Test
     void configuredFooterLinksAreShown() throws Exception {
         delivery("https://instagram.example.test/a?x=1&y=2", "https://telegram.example.test/a", "help@example.test")
                 .sendVerification("person@example.test", "042917");

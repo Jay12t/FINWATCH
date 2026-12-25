@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finwatch.account.domain.AccountStatus;
 import com.finwatch.ledger.application.TransactionRepository;
 import com.finwatch.ledger.application.TransactionView;
+import com.finwatch.ledger.application.TransferView;
 import com.finwatch.ledger.domain.EntrySide;
 import com.finwatch.ledger.domain.FinancialTransaction;
 import com.finwatch.ledger.domain.LedgerAccount;
@@ -54,6 +55,29 @@ public class JdbcTransactionRepository implements TransactionRepository {
                     + "account.id AS account_id, account.name AS account_name, account.status AS account_status, "
                     + "category.id AS category_id, category.name AS category_name"
                     + POSTED_ON_ACCOUNT;
+
+    /** Needs a financial account on both sides, which leaves out savings contributions and withdrawals. */
+    private static final String TRANSFERS =
+            " FROM financial_transactions transaction_record "
+                    + side("credit_entry", "source_ledger", "source_account", "CREDIT")
+                    + side("debit_entry", "destination_ledger", "destination_account", "DEBIT")
+                    + "WHERE transaction_record.tenant_id = ? AND transaction_record.status = 'POSTED' "
+                    + "AND transaction_record.transaction_type = 'TRANSFER'";
+    private static final String SELECT_TRANSFER =
+            "SELECT transaction_record.id, transaction_record.description, transaction_record.external_reference, "
+                    + "transaction_record.occurred_at, transaction_record.posted_at, "
+                    + "credit_entry.amount, credit_entry.currency, "
+                    + "source_account.id AS source_id, source_account.name AS source_name, "
+                    + "destination_account.id AS destination_id, destination_account.name AS destination_name";
+
+    private static String side(String entry, String ledger, String account, String side) {
+        return "JOIN ledger_entries " + entry + " ON " + entry + ".tenant_id = transaction_record.tenant_id "
+                + "AND " + entry + ".transaction_id = transaction_record.id AND " + entry + ".side = '" + side + "' "
+                + "JOIN ledger_accounts " + ledger + " ON " + ledger + ".tenant_id = " + entry + ".tenant_id "
+                + "AND " + ledger + ".id = " + entry + ".ledger_account_id "
+                + "JOIN financial_accounts " + account + " ON " + account + ".tenant_id = " + ledger + ".tenant_id "
+                + "AND " + account + ".id = " + ledger + ".financial_account_id ";
+    }
 
     private final JdbcTemplate jdbcTemplate;
     private final JdbcLedgerWriter ledgerWriter;
@@ -110,7 +134,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
     public void post(
             FinancialTransaction draft,
             LedgerJournal journal,
-            UUID financialAccountId,
+            List<UUID> financialAccountIds,
             String idempotencyKey,
             byte[] requestHash) {
         ledgerWriter.post(draft, journal, idempotencyKey, requestHash);
@@ -122,7 +146,9 @@ public class JdbcTransactionRepository implements TransactionRepository {
                 draft.id(),
                 reversal ? "TRANSACTION_REVERSED" : "TRANSACTION_POSTED",
                 "{\"type\":\"" + draft.type()
-                        + "\",\"financialAccountId\":\"" + financialAccountId
+                        + "\",\"financialAccountId\":\"" + financialAccountIds.get(0)
+                        + (financialAccountIds.size() > 1
+                                ? "\",\"destinationAccountId\":\"" + financialAccountIds.get(1) : "")
                         + "\",\"amount\":\"" + entry.amount().toPlainString()
                         + "\",\"currency\":\"" + entry.currency() + "\""
                         + (reversal ? ",\"reversalOf\":\"" + draft.reversalOfTransactionId() + "\"" : "")
@@ -139,9 +165,53 @@ public class JdbcTransactionRepository implements TransactionRepository {
     }
 
     @Override
+    public Optional<TransferView> findTransfer(UUID tenantId, UUID transferId) {
+        return jdbcTemplate.query(
+                        SELECT_TRANSFER + TRANSFERS + " AND transaction_record.id = ?",
+                        JdbcTransactionRepository::mapTransfer,
+                        bytes(tenantId),
+                        bytes(transferId))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public List<TransferView> findTransfers(UUID tenantId, int limit, long offset) {
+        return jdbcTemplate.query(
+                SELECT_TRANSFER + TRANSFERS
+                        + " ORDER BY DATE(transaction_record.occurred_at) DESC, "
+                        + "transaction_record.created_at DESC, transaction_record.id LIMIT ? OFFSET ?",
+                JdbcTransactionRepository::mapTransfer,
+                bytes(tenantId),
+                limit,
+                offset);
+    }
+
+    @Override
+    public long countTransfers(UUID tenantId) {
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*)" + TRANSFERS, Long.class, bytes(tenantId));
+        return count == null ? 0 : count;
+    }
+
+    private static TransferView mapTransfer(ResultSet resultSet, int rowNum) throws SQLException {
+        return new TransferView(
+                uuid(resultSet.getBytes("id")),
+                uuid(resultSet.getBytes("source_id")),
+                resultSet.getString("source_name"),
+                uuid(resultSet.getBytes("destination_id")),
+                resultSet.getString("destination_name"),
+                resultSet.getBigDecimal("amount"),
+                resultSet.getString("currency"),
+                resultSet.getString("description"),
+                resultSet.getString("external_reference"),
+                resultSet.getObject("occurred_at", LocalDateTime.class).toLocalDate(),
+                resultSet.getTimestamp("posted_at").toLocalDateTime());
+    }
+
+    @Override
     public Optional<TransactionView> findView(UUID tenantId, UUID transactionId) {
         return jdbcTemplate.query(
-                        SELECT_VIEW + " AND transaction_record.id = ?",
+                        SELECT_VIEW + " AND transaction_record.id = ? ORDER BY entry.side",
                         JdbcTransactionRepository::mapView,
                         bytes(tenantId),
                         bytes(transactionId))
@@ -159,7 +229,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
         return jdbcTemplate.query(
                 SELECT_VIEW + conditions
                         + " ORDER BY DATE(transaction_record.occurred_at) DESC, "
-                        + "transaction_record.created_at DESC, transaction_record.id LIMIT ? OFFSET ?",
+                        + "transaction_record.created_at DESC, transaction_record.id, entry.side LIMIT ? OFFSET ?",
                 JdbcTransactionRepository::mapView,
                 parameters.toArray());
     }

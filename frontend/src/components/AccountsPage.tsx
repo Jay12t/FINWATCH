@@ -21,6 +21,7 @@ import { AccountDetailsCard } from "./AccountDetailsCard";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
+import { Loading } from "./Loading";
 import { TextField } from "./TextField";
 
 function messageFrom(error: unknown): string {
@@ -127,11 +128,7 @@ export function AccountsPage({
   return (
     <section className="accounts-page" aria-label="Financial accounts">
       <div className="accounts-toolbar">
-        <div>
-          <p className="page-eyebrow">YOUR FINANCIAL ACCOUNTS</p>
-          <h2 className="accounts-heading">Accounts</h2>
-          <p className="accounts-description">Manually recorded accounts are kept separate by currency.</p>
-        </div>
+        <p className="accounts-description">Manually recorded accounts are kept separate by currency.</p>
         <Button onClick={() => {
           setActionError("");
           setNotice("");
@@ -145,7 +142,7 @@ export function AccountsPage({
       {actionError && !creating && !editing && <p className="accounts-message accounts-error" role="alert">{actionError}</p>}
       {notice && <p className="accounts-message accounts-success" role="status">{notice}</p>}
       {loading ? (
-        <div className="accounts-loading" role="status">Loading your accounts…</div>
+        <Loading label="Loading your accounts…" />
       ) : loadError ? (
         <div className="accounts-load-error" role="alert">
           <p>{loadError}</p>

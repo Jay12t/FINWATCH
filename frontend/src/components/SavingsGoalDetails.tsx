@@ -12,6 +12,7 @@ import { formatDate } from "../utils/dates";
 import { formatMoney, isZeroMoney } from "../utils/money";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { Loading } from "./Loading";
 import { SavingsGoalForm } from "./SavingsGoalForm";
 import { SavingsMoneyForm } from "./SavingsMoneyForm";
 import { canFundGoals, goalStatusLabels, timeLeft } from "./SavingsPage";
@@ -71,7 +72,7 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
             <p>{loadError}</p>
             <Button onClick={refresh} variant="secondary">Try again</Button>
           </div>
-        ) : <div className="accounts-loading" role="status">Loading this goal…</div>}
+        ) : <Loading label="Loading this goal…" />}
       </section>
     );
   }

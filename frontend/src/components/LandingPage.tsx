@@ -113,7 +113,7 @@ export function LandingPage({ sessionNotice, theme, onNavigate, onThemeChange }:
           <span className="landing-principle-number">03</span>
           <Icon name="shield" size={19} />
           <h2>Use your own records</h2>
-          <p>FINWATCH won’t fill your workspace with fabricated balances, activity or market prices.</p>
+          <p>We won’t fill your workspace with fabricated balances, activity or market prices.</p>
         </article>
       </section>
 
@@ -122,7 +122,7 @@ export function LandingPage({ sessionNotice, theme, onNavigate, onThemeChange }:
           <p className="page-eyebrow">A FINANCIAL WORKSPACE, NOT A TRADING APP</p>
           <h2>Built around your financial life.</h2>
           <p>
-            FINWATCH focuses on the information you choose to record. Connect no providers;
+            The focus is on the information you choose to record. Connect no providers;
             simply add accounts, set their currency and balance, and decide how you want to track them.
           </p>
         </div>
@@ -145,10 +145,6 @@ export function LandingPage({ sessionNotice, theme, onNavigate, onThemeChange }:
       </section>
 
       <footer className="landing-footer">
-        <button className="landing-brand landing-footer-brand" onClick={() => onNavigate("/")} type="button">
-          <BrandMark />
-          <span>FINWATCH<span className="brand-dot">.</span></span>
-        </button>
         <span>Personal finance intelligence, grounded in your own records.</span>
         <button onClick={() => onNavigate("/login")} type="button">Sign in <Icon name="arrow-right" size={14} /></button>
       </footer>

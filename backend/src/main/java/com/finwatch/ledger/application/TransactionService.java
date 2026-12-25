@@ -40,6 +40,42 @@ public class TransactionService {
         return withRetry(() -> posting.record(scoped));
     }
 
+    public RecordedTransfer transfer(TransferCommand command) {
+        TransferCommand scoped = new TransferCommand(
+                command.tenantId(),
+                command.actorId(),
+                IdempotentSubmission.clientKey(command.idempotencyKey()),
+                command.sourceAccountId(),
+                command.destinationAccountId(),
+                command.amount(),
+                command.currency(),
+                trimToNull(command.description()),
+                trimToNull(command.reference()),
+                command.occurredOn());
+        RecordedTransaction recorded = withRetry(() -> posting.transfer(scoped));
+        return new RecordedTransfer(
+                getTransfer(command.tenantId(), recorded.transaction().id()), recorded.replayed());
+    }
+
+    @Transactional(readOnly = true)
+    public TransferView getTransfer(UUID tenantId, UUID transferId) {
+        return transactions.findTransfer(tenantId, transferId)
+                .orElseThrow(() -> TransactionException.notFound("Transfer not found."));
+    }
+
+    @Transactional(readOnly = true)
+    public TransferPage transfers(UUID tenantId, int page, int size) {
+        return new TransferPage(
+                transactions.findTransfers(tenantId, size, (long) page * size),
+                page,
+                size,
+                transactions.countTransfers(tenantId));
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     public RecordedTransaction reverse(UUID tenantId, UUID actorId, String idempotencyKey, UUID transactionId) {
         String key = IdempotentSubmission.clientKey(idempotencyKey);
         return withRetry(() -> posting.reverse(tenantId, actorId, key, transactionId));
@@ -73,6 +109,12 @@ public class TransactionService {
     }
 
     public record RecordedTransaction(TransactionView transaction, boolean replayed) {
+    }
+
+    public record RecordedTransfer(TransferView transfer, boolean replayed) {
+    }
+
+    public record TransferPage(List<TransferView> items, int page, int size, long totalItems) {
     }
 
     public record HistoryPage(List<TransactionView> items, int page, int size, long totalItems) {

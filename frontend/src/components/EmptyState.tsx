@@ -30,6 +30,8 @@ function iconForSection(section: AppSection) {
       return "wallet";
     case "Transactions":
       return "credit-card";
+    case "Transfers":
+      return "swap";
     case "Savings":
       return "cash";
     case "Investments":

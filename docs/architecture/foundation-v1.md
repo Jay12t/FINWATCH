@@ -205,6 +205,17 @@ module actions ── audit_event
 - New tables that refer to a tenant or user must be added to `JdbcAccountEraser`;
   `AccountDeletionIntegrationTest` fails until they are.
 
+- `POST /transfers` moves money between two active asset accounts of one tenant in one
+  currency: it debits the destination and credits the source in one TRANSFER journal. Both
+  account rows are locked in ID order, so opposite transfers cannot deadlock. Savings
+  movements are TRANSFER postings too, but `/transfers` lists only those with a financial
+  account on both sides. `/transactions` shows a transfer once for each account.
+- A posted transfer is undone with a transfer in the opposite direction, not a reversal.
+
+- Reports and Insights have no endpoints of their own. Both read `/dashboard` for several
+  periods, so their figures cannot differ from the overview. Insights state only what the
+  records show, and compare with "usual" only after three full months of records.
+
 ## API, validation, and observability
 
 REST endpoints use `/api/v1`. Controllers validate inputs and map DTOs to
@@ -233,7 +244,7 @@ service readiness without exposing business data.
   a skipped test is not a passing integration verification.
 
 Identity, account management, the ledger foundation, income/expense
-transactions, savings goals, and the overview dashboard are implemented. Transfers between accounts, profile image handling,
+transactions, savings goals, and the overview dashboard are implemented. Transfers between accounts are implemented; profile image handling,
 and notification preferences remain unimplemented.
 
 ## Docker, secrets, and recovery
@@ -272,8 +283,8 @@ data should be excluded or handled under their own retention policy.
    migration, accounting domain rules, append-only audit, and balance
    reconciliation. Implemented.
 5. **Financial transactions:** decimal-safe posting, immutability, reversals,
-   idempotency, and transaction API. Implemented for income and expenses;
-   transfers and adjustments remain.
+   idempotency, and transaction API. Implemented for income and expenses,
+   and for transfers between two asset accounts in one currency. Adjustments remain.
 6. **Consent and provider boundary:** consent lifecycle and provider-neutral
    contracts; live integrations require separate authorization and review.
    The country registry and mandatory country (V8) are implemented; the rest is

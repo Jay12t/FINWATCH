@@ -17,7 +17,10 @@ const axisNumber = new Intl.NumberFormat("en", { notation: "compact", maximumSig
 
 function pointLabel(point: FlowPoint, step: CurrencySummary["step"], short = false): string {
   const start = formatDate(point.from);
-  if (step === "MONTH") return start.split(" ").slice(1).join(" ");
+  if (step === "MONTH") {
+    const [, month, year] = start.split(" ");
+    return short ? `${month} ’${year.slice(-2)}` : `${month} ${year}`;
+  }
   if (short) return start.split(" ").slice(0, 2).join(" ");
   return point.from === point.to ? start : `${start} to ${formatDate(point.to)}`;
 }

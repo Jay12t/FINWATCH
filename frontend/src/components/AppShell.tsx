@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { CurrentUser } from "../api/authApi";
+import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icon";
 import { ProfileMenu } from "./ProfileMenu";
 import { Sidebar, type AppSection } from "./Sidebar";
 import { ThemeControl, type ThemePreference } from "./ThemeControl";
 
 const mobileSections: AppSection[] = ["Overview", "Accounts", "Transactions"];
-const moreSections: AppSection[] = ["Savings", "Investments", "Reports", "Insights", "Settings"];
+const moreSections: AppSection[] = ["Transfers", "Savings", "Investments", "Reports", "Insights", "Settings"];
 
 interface AppShellProps {
   activeSection: AppSection;
@@ -34,24 +35,30 @@ export function AppShell({
   user,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     function closeOverlays(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setMobileSidebarOpen(false);
         setMoreOpen(false);
       }
     }
 
+    function closeOnOutsideTap(event: PointerEvent) {
+      if (event.target instanceof Element
+        && !event.target.closest(".mobile-more-navigation, .mobile-bottom-nav")) setMoreOpen(false);
+    }
+
     window.addEventListener("keydown", closeOverlays);
-    return () => window.removeEventListener("keydown", closeOverlays);
+    window.addEventListener("pointerdown", closeOnOutsideTap);
+    return () => {
+      window.removeEventListener("keydown", closeOverlays);
+      window.removeEventListener("pointerdown", closeOnOutsideTap);
+    };
   }, []);
 
   function navigate(section: AppSection) {
     onNavigate(section);
-    setMobileSidebarOpen(false);
     setMoreOpen(false);
   }
 
@@ -60,28 +67,15 @@ export function AppShell({
       <Sidebar
         activeSection={activeSection}
         collapsed={collapsed}
-        mobileOpen={mobileSidebarOpen}
-        workspaceName={user.displayName}
         onNavigate={navigate}
         onToggle={() => setCollapsed((value) => !value)}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
       <div className="app-content">
         <header className="topbar">
-          <button
-            className="icon-button mobile-menu-button"
-            aria-label="Open navigation"
-            aria-expanded={mobileSidebarOpen}
-            onClick={() => setMobileSidebarOpen(true)}
-          >
-            <Icon name="menu" />
+          <button aria-label="FINWATCH overview" className="topbar-logo" onClick={() => navigate("Overview")} type="button">
+            <BrandMark />
           </button>
-          <div className="topbar-title">
-            <span className="topbar-context">FINWATCH</span>
-            <span className="topbar-separator" aria-hidden="true">/</span>
-            <span>{activeSection}</span>
-          </div>
           <ThemeControl theme={theme} onThemeChange={onThemeChange} />
           <ProfileMenu
             user={user}
@@ -152,6 +146,8 @@ function iconForSection(section: AppSection) {
       return "wallet";
     case "Transactions":
       return "credit-card";
+    case "Transfers":
+      return "swap";
     case "Savings":
       return "cash";
     case "Investments":

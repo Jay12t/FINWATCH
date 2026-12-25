@@ -10,10 +10,13 @@ interface SettingsPageProps {
   user: CurrentUser;
   onAccountDeleted: () => void;
   onCountrySaved: () => Promise<void>;
+  onOpenSetup: () => void;
   onThemeChange: (theme: ThemePreference) => void;
 }
 
-export function SettingsPage({ theme, user, onAccountDeleted, onCountrySaved, onThemeChange }: SettingsPageProps) {
+export function SettingsPage({
+  theme, user, onAccountDeleted, onCountrySaved, onOpenSetup, onThemeChange,
+}: SettingsPageProps) {
   const [deleting, setDeleting] = useState(false);
 
   return (
@@ -36,6 +39,13 @@ export function SettingsPage({ theme, user, onAccountDeleted, onCountrySaved, on
         >
           <CountryForm countryCode={user.countryCode ?? ""} onSaved={onCountrySaved} />
         </SettingsRow>
+        <SettingsRow
+          description="An optional question that adds a check when you reset your password."
+          id="security"
+          title="Security"
+        >
+          <Button onClick={onOpenSetup} type="button" variant="secondary">Set up recovery question</Button>
+        </SettingsRow>
         <SettingsRow description="Choose a theme for this device." id="appearance" title="Appearance">
           <ThemeOptions value={theme} onChange={onThemeChange} />
         </SettingsRow>
@@ -45,7 +55,7 @@ export function SettingsPage({ theme, user, onAccountDeleted, onCountrySaved, on
         <SettingsRow
           description="Permanently erases your profile, accounts, transactions and savings goals."
           id="delete"
-          title="Delete FINWATCH account"
+          title="Delete account"
         >
           <Button onClick={() => setDeleting(true)} type="button" variant="destructive">Delete account</Button>
         </SettingsRow>

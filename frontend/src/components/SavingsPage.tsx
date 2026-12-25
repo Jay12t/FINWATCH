@@ -11,6 +11,7 @@ import { formatMoney, isZeroMoney } from "../utils/money";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
+import { Loading } from "./Loading";
 import { SavingsGoalDetails } from "./SavingsGoalDetails";
 import { SavingsGoalForm } from "./SavingsGoalForm";
 import { SavingsProgressBar } from "./SavingsProgressBar";
@@ -74,7 +75,7 @@ function SavingsOverviewPage({ onOpenGoal, onOpenAccounts }: Omit<SavingsPagePro
       </div>
     );
   }
-  if (!data) return <div className="accounts-loading" role="status">Loading your savings goals…</div>;
+  if (!data) return <Loading label="Loading your savings goals…" />;
 
   const { goals, totals } = data.overview;
   const canCreate = data.accounts.length > 0;
@@ -87,11 +88,7 @@ function SavingsOverviewPage({ onOpenGoal, onOpenAccounts }: Omit<SavingsPagePro
   return (
     <section className="accounts-page" aria-label="Savings goals">
       <div className="accounts-toolbar">
-        <div>
-          <p className="page-eyebrow">YOUR SAVINGS GOALS</p>
-          <h2 className="accounts-heading">Overview</h2>
-          <p className="accounts-description">Money in a goal is still yours. It moves out of the account and into the goal.</p>
-        </div>
+        <p className="accounts-description">Money in a goal is still yours. It moves out of the account and into the goal.</p>
         {canCreate && goals.length > 0 && (
           <Button onClick={() => setCreating(true)}><Icon name="plus" size={17} /> New goal</Button>
         )}

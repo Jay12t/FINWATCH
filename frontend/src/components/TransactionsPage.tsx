@@ -14,6 +14,7 @@ import { formatMoney } from "../utils/money";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
+import { Loading } from "./Loading";
 import { TransactionForm } from "./TransactionForm";
 import { TransactionRow, typeLabels } from "./TransactionRow";
 
@@ -108,11 +109,7 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
   return (
     <section className="accounts-page" aria-label="Transactions">
       <div className="accounts-toolbar">
-        <div>
-          <p className="page-eyebrow">YOUR MONEY IN AND OUT</p>
-          <h2 className="accounts-heading">History</h2>
-          <p className="accounts-description">Saved transactions are never edited. Reverse one to correct it.</p>
-        </div>
+        <p className="accounts-description">Saved transactions are never edited. Reverse one to correct it.</p>
         {activeAccounts.length > 0 && (
           <Button onClick={openForm}><Icon name="plus" size={17} /> Add transaction</Button>
         )}
@@ -128,7 +125,7 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
       )}
 
       {!data ? (
-        !loadError && <div className="accounts-loading" role="status">Loading your transactions…</div>
+        !loadError && <Loading label="Loading your transactions…" />
       ) : data.accounts.length === 0 ? (
         <EmptyState
           title="Add an account first"
@@ -192,7 +189,7 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
               {data.history.items.map((transaction) => (
                 <TransactionRow
                   busy={reversingId !== ""}
-                  key={transaction.id}
+                  key={`${transaction.id}:${transaction.accountId}`}
                   onReverse={() => void reverse(transaction)}
                   transaction={transaction}
                 />

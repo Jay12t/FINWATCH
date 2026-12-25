@@ -99,7 +99,7 @@ describe("country selection", () => {
     expect(saved).toEqual([{ countryCode: "GH" }]);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue to FINWATCH" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to Overview" }));
     expect(await screen.findByRole("heading", { name: "Overview", level: 1 })).toBeTruthy();
   });
 

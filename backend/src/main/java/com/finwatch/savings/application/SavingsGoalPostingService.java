@@ -1,8 +1,6 @@
 package com.finwatch.savings.application;
 
 import com.finwatch.account.application.FinancialAccountService;
-import com.finwatch.account.domain.AccountClass;
-import com.finwatch.account.domain.AccountStatus;
 import com.finwatch.account.domain.FinancialAccount;
 import com.finwatch.ledger.application.IdempotentSubmission;
 import com.finwatch.ledger.application.LedgerPostingService;
@@ -60,7 +58,7 @@ class SavingsGoalPostingService {
         }
 
         requireFutureDate(details.targetDate());
-        requireUsable(findAccount(command.tenantId(), details.fundingAccountId()), command.currency());
+        ledger.requireTransferable(findAccount(command.tenantId(), details.fundingAccountId()), command.currency());
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         SavingsGoal goal = new SavingsGoal(
                 UUID.randomUUID(), command.tenantId(), details.name(), details.description(),
@@ -85,7 +83,7 @@ class SavingsGoalPostingService {
             requireFutureDate(details.targetDate());
         }
         if (!details.fundingAccountId().equals(current.fundingAccountId())) {
-            requireUsable(findAccount(tenantId, details.fundingAccountId()), current.currency());
+            ledger.requireTransferable(findAccount(tenantId, details.fundingAccountId()), current.currency());
         }
         goals.update(updated);
         audit(updated, actorId, "SAVINGS_GOAL_UPDATED");
@@ -120,15 +118,15 @@ class SavingsGoalPostingService {
         if (!goal.currency().equals(command.currency())) {
             throw TransactionException.invalid("This goal uses " + goal.currency() + ".");
         }
-        requireUsable(account, goal.currency());
+        ledger.requireTransferable(account, goal.currency());
         ledger.requirePastOrPresent(command.occurredOn());
         if (command.toGoal()) {
             if (!goal.acceptsContributions()) {
                 throw TransactionException.conflict("Only active goals can receive money.");
             }
-            requireEnough(account.currentBalance(), command.amount(), goal.currency(), "This account has only ");
+            ledger.requireEnough(account.currentBalance(), command.amount(), goal.currency(), "This account has only ");
         } else {
-            requireEnough(funded.saved(), command.amount(), goal.currency(), "This goal has only ");
+            ledger.requireEnough(funded.saved(), command.amount(), goal.currency(), "This goal has only ");
         }
 
         ledger.transferSavings(
@@ -154,27 +152,6 @@ class SavingsGoalPostingService {
             return accounts.get(tenantId, accountId);
         } catch (FinancialAccountService.AccountNotFoundException exception) {
             throw TransactionException.notFound("Account not found.");
-        }
-    }
-
-    private static void requireUsable(FinancialAccount account, String currency) {
-        if (account.status() != AccountStatus.ACTIVE) {
-            throw TransactionException.conflict("Choose an active account.");
-        }
-        if (account.accountClass() != AccountClass.ASSET) {
-            throw TransactionException.invalid("Choose an account that holds money, not a debt.");
-        }
-        if (!account.currency().equals(currency)) {
-            throw TransactionException.invalid(
-                    "Choose an account that uses " + currency + ". This one uses " + account.currency() + ".");
-        }
-    }
-
-    private static void requireEnough(BigDecimal available, BigDecimal amount, String currency, String prefix) {
-        if (available.compareTo(amount) < 0) {
-            BigDecimal shown = available.stripTrailingZeros();
-            throw TransactionException.conflict(prefix + currency + " "
-                    + shown.setScale(Math.max(2, shown.scale())).toPlainString() + ".");
         }
     }
 

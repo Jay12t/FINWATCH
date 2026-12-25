@@ -2,6 +2,7 @@ package com.finwatch.ledger.application;
 
 import com.finwatch.account.domain.AccountStatus;
 import com.finwatch.account.domain.FinancialAccount;
+import com.finwatch.ledger.application.LedgerPostingService.AccountPair;
 import com.finwatch.ledger.domain.FinancialTransaction;
 import com.finwatch.ledger.domain.LedgerAccount;
 import com.finwatch.ledger.domain.LedgerJournal;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -88,7 +90,62 @@ class TransactionPostingService {
                         null,
                         null),
                 journal,
-                accountLedger,
+                List.of(accountLedger),
+                command.idempotencyKey(),
+                requestHash);
+        return new PostingResult(posted, false);
+    }
+
+    PostingResult transfer(TransferCommand command) {
+        if (command.sourceAccountId().equals(command.destinationAccountId())) {
+            throw TransactionException.invalid("Choose two different accounts.");
+        }
+        byte[] requestHash = IdempotentSubmission.hash(
+                TransactionType.TRANSFER,
+                command.actorId(),
+                command.sourceAccountId(),
+                command.destinationAccountId(),
+                command.amount().stripTrailingZeros().toPlainString(),
+                command.currency(),
+                command.occurredOn(),
+                // The length keeps the two free-text fields apart.
+                command.reference() == null ? -1 : command.reference().length(),
+                command.reference(),
+                command.description());
+
+        AccountPair pair =
+                ledger.lockAccounts(command.tenantId(), command.sourceAccountId(), command.destinationAccountId());
+        Optional<TransactionView> replay =
+                ledger.findReplay(command.tenantId(), command.idempotencyKey(), requestHash);
+        if (replay.isPresent()) {
+            return new PostingResult(replay.get(), true);
+        }
+
+        ledger.requireTransferable(pair.source(), command.currency());
+        ledger.requireTransferable(pair.destination(), command.currency());
+        ledger.requirePastOrPresent(command.occurredOn());
+        ledger.requireEnough(
+                pair.source().currentBalance(), command.amount(), command.currency(), "This account has only ");
+
+        LedgerAccount source = transactions.financialLedgerAccount(command.tenantId(), pair.source().id());
+        LedgerAccount destination = transactions.financialLedgerAccount(command.tenantId(), pair.destination().id());
+        TransactionView posted = ledger.post(
+                new FinancialTransaction(
+                        UUID.randomUUID(),
+                        command.tenantId(),
+                        TransactionType.TRANSFER,
+                        TransactionStatus.DRAFT,
+                        command.description() == null
+                                ? limit("Transfer from " + pair.source().name() + " to " + pair.destination().name())
+                                : command.description(),
+                        command.occurredOn().atStartOfDay(ZoneOffset.UTC).toInstant(),
+                        null,
+                        command.actorId(),
+                        null,
+                        command.reference(),
+                        null),
+                LedgerJournal.transfer(destination, source, command.amount()),
+                List.of(source, destination),
                 command.idempotencyKey(),
                 requestHash);
         return new PostingResult(posted, false);
@@ -128,7 +185,7 @@ class TransactionPostingService {
                         null,
                         original.id()),
                 transactions.findJournal(tenantId, original.id()).reversed(),
-                transactions.financialLedgerAccount(tenantId, account.id()),
+                List.of(transactions.financialLedgerAccount(tenantId, account.id())),
                 idempotencyKey,
                 requestHash);
         return new PostingResult(posted, false);

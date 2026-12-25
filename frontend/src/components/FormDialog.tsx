@@ -10,6 +10,8 @@ interface FormDialogProps {
   destructive?: boolean;
   children: ReactNode;
   onClose: () => void;
+  /** Replaces Cancel with a way back to an earlier step. */
+  onBack?: () => void;
   /** Returns a message when the entries are invalid, otherwise null. */
   validate: () => string | null;
   onSubmit: () => Promise<void>;
@@ -17,7 +19,7 @@ interface FormDialogProps {
 
 /** A modal form that reports errors in place and cannot be closed or resubmitted while saving. */
 export function FormDialog({
-  eyebrow, title, submitLabel, destructive = false, children, onClose, validate, onSubmit,
+  eyebrow, title, submitLabel, destructive = false, children, onClose, onBack, validate, onSubmit,
 }: FormDialogProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,7 +71,9 @@ export function FormDialog({
           {children}
           {error && <p className="form-error-message transaction-form-wide" role="alert">{error}</p>}
           <div className="account-form-actions">
-            <Button disabled={busy} onClick={onClose} type="button" variant="secondary">Cancel</Button>
+            <Button disabled={busy} onClick={onBack ?? onClose} type="button" variant="secondary">
+              {onBack ? "Back" : "Cancel"}
+            </Button>
             <Button disabled={busy} type="submit" variant={destructive ? "destructive" : "animated"}>
               {busy ? (destructive ? "Deleting…" : "Saving…") : submitLabel}
             </Button>

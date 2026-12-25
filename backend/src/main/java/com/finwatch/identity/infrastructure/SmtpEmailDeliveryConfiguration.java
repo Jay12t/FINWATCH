@@ -16,6 +16,7 @@ import java.util.Properties;
 @Configuration
 @ConditionalOnProperty(name = "finwatch.email.smtp.enabled", havingValue = "true")
 public class SmtpEmailDeliveryConfiguration {
+    private static final String SENDER_NAME = "FINWATCH";
 
     @Bean
     JavaMailSender javaMailSender(
@@ -101,11 +102,8 @@ public class SmtpEmailDeliveryConfiguration {
         private void send(String email, String subject, BrandedEmailTemplate.Content content) {
             sender.send(message -> {
                 MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-                InternetAddress sentFrom = new InternetAddress(from);
-                if (sentFrom.getPersonal() == null) {
-                    sentFrom.setPersonal("FINWATCH", StandardCharsets.UTF_8.name());
-                }
-                helper.setFrom(sentFrom);
+                // Only the address is configurable. People must always see the product, not a person's name.
+                helper.setFrom(new InternetAddress(from).getAddress(), SENDER_NAME);
                 helper.setTo(email);
                 helper.setSubject(subject);
                 helper.setText(content.text(), content.html());

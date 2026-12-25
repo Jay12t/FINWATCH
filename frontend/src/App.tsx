@@ -7,13 +7,17 @@ import { AuthPage, type AuthView } from "./components/AuthPage";
 import { Button } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
 import { Icon } from "./components/Icon";
+import { InsightsPage } from "./components/InsightsPage";
 import { LandingPage } from "./components/LandingPage";
 import { OnboardingPage } from "./components/OnboardingPage";
 import { OverviewPage } from "./components/OverviewPage";
 import { PageHeader } from "./components/PageHeader";
 import { PolicyPage } from "./components/PolicyPage";
 import { SavingsPage } from "./components/SavingsPage";
+import { ReportsPage } from "./components/ReportsPage";
 import { SettingsPage } from "./components/SettingsPage";
+import { TransfersPage } from "./components/TransfersPage";
+import { Loading } from "./components/Loading";
 import { TransactionsPage } from "./components/TransactionsPage";
 import { type ThemePreference } from "./components/ThemeControl";
 import { type AppSection } from "./components/Sidebar";
@@ -24,6 +28,7 @@ const sectionPaths: Record<AppSection, string> = {
   Overview: "/",
   Accounts: "/accounts",
   Transactions: "/transactions",
+  Transfers: "/transfers",
   Savings: "/savings",
   Investments: "/investments",
   Reports: "/reports",
@@ -50,17 +55,22 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "",
   },
   Accounts: {
-    description: "Manage the accounts you track in FINWATCH.",
+    description: "",
     emptyTitle: "",
     emptyDescription: "",
   },
   Transactions: {
-    description: "Record income and expenses, and review your history.",
+    description: "",
+    emptyTitle: "",
+    emptyDescription: "",
+  },
+  Transfers: {
+    description: "",
     emptyTitle: "",
     emptyDescription: "",
   },
   Savings: {
-    description: "Keep your savings plans and progress in view.",
+    description: "",
     emptyTitle: "",
     emptyDescription: "",
   },
@@ -70,14 +80,14 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "Investment views will use information you provide. No live market data, trading, or provider connection is available in this stage.",
   },
   Reports: {
-    description: "Explore financial summaries built from your records.",
-    emptyTitle: "Reports are not available yet",
-    emptyDescription: "Reports will be shown when the required financial records and reporting capabilities are available.",
+    description: "A summary of each month, built from your records.",
+    emptyTitle: "",
+    emptyDescription: "",
   },
   Insights: {
-    description: "Understand patterns in your recorded financial activity.",
-    emptyTitle: "Insights are not available yet",
-    emptyDescription: "FINWATCH will only show insights based on available records. No sample patterns or generated advice are shown.",
+    description: "Patterns in your own income and spending.",
+    emptyTitle: "",
+    emptyDescription: "",
   },
   Settings: {
     description: "Your profile, preferences and account.",
@@ -106,17 +116,7 @@ function pathForSection(section: AppSection): string {
 }
 
 function SessionLoading() {
-  return (
-    <main className="session-state">
-      <section aria-busy="true" className="session-failure surface-card" role="status">
-        <span aria-hidden="true" className="empty-state-icon">
-          <span className="loading-indicator" />
-        </span>
-        <h1>Checking your session</h1>
-        <p>Connecting securely to your FINWATCH workspace.</p>
-      </section>
-    </main>
-  );
+  return <main aria-busy="true" className="session-state"><Loading label="Opening…" /></main>;
 }
 
 function SessionFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -124,7 +124,7 @@ function SessionFailure({ message, onRetry }: { message: string; onRetry: () => 
     <main className="session-state">
       <section className="session-failure surface-card" role="alert">
         <span className="empty-state-icon"><Icon name="shield" size={21} /></span>
-        <h1>FINWATCH is unavailable</h1>
+        <h1>We can’t connect right now</h1>
         <p>{message}</p>
         <Button onClick={onRetry}>Try again</Button>
       </section>
@@ -145,6 +145,8 @@ export function App() {
   const navigate = useCallback((nextPath: string, replace = false) => {
     if (replace) window.history.replaceState(null, "", nextPath);
     else window.history.pushState(null, "", nextPath);
+    // A newly opened page starts at its top, not where the last one was scrolled to.
+    document.documentElement.scrollTo?.({ top: 0, behavior: "instant" });
     setPath(currentPath());
   }, []);
 
@@ -159,7 +161,7 @@ export function App() {
       if (error instanceof ApiError && error.status === 401) {
         setUser(null);
       } else {
-        setSessionError(error instanceof Error ? error.message : "Could not check your FINWATCH session.");
+        setSessionError(error instanceof Error ? error.message : "Could not check your session.");
       }
     } finally {
       setSessionLoading(false);
@@ -214,7 +216,8 @@ export function App() {
   const authView = authPaths[pathname];
   const isPublicRoute = pathname === "/" || Boolean(authView) || policyPaths.has(pathname);
 
-  if (sessionLoading && !isPublicRoute) return <SessionLoading />;
+  // The home address is the landing page or Overview, so wait to know which instead of flashing one.
+  if (sessionLoading && (!isPublicRoute || pathname === "/")) return <SessionLoading />;
   if (sessionError && !isPublicRoute) {
     return <SessionFailure message={sessionError} onRetry={() => void checkSession()} />;
   }
@@ -252,7 +255,7 @@ export function App() {
         onSignedIn={(currentUser) => {
           setUser(currentUser);
           setNotice("");
-          navigate("/onboarding", true);
+          navigate(currentUser.countryCode ? "/" : "/onboarding", true);
         }}
       />
     );
@@ -318,10 +321,11 @@ export function App() {
           user={user}
           onAccountDeleted={() => {
             setUser(null);
-            setNotice("Your FINWATCH account and all its data have been deleted.");
+            setNotice("Your account and all its data have been deleted.");
             navigate("/login", true);
           }}
           onCountrySaved={refreshUser}
+          onOpenSetup={() => navigate("/onboarding")}
           onThemeChange={setTheme}
         />
       ) : section === "Accounts" ? (
@@ -337,6 +341,15 @@ export function App() {
           initialAccountId={accountParameter}
           key={accountParameter}
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+        />
+      ) : section === "Transfers" ? (
+        <TransfersPage onOpenAccounts={() => navigate(pathForSection("Accounts"))} />
+      ) : section === "Reports" ? (
+        <ReportsPage onOpenAccounts={() => navigate(pathForSection("Accounts"))} />
+      ) : section === "Insights" ? (
+        <InsightsPage
+          onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+          onOpenTransactions={() => navigate(pathForSection("Transactions"))}
         />
       ) : section === "Savings" ? (
         <SavingsPage

@@ -74,7 +74,7 @@ describe("settings", () => {
 
     confirmDeletion("my-long-password", "delete");
 
-    expect(await screen.findByText("Your FINWATCH account and all its data have been deleted.")).toBeTruthy();
+    expect(await screen.findByText("Your account and all its data have been deleted.")).toBeTruthy();
     expect(window.location.pathname).toBe("/login");
     expect(deletions).toEqual([{ password: "my-long-password", reason: "HARD_TO_USE", comment: "Too many steps" }]);
   });

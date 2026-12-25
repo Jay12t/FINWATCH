@@ -14,7 +14,7 @@ export function PolicyPage({
   return (
     <main className="policy-page">
       <section className="policy-card surface-card" aria-labelledby="policy-title">
-        <p className="auth-kicker">FINWATCH DEVELOPMENT PLACEHOLDER</p>
+        <p className="auth-kicker">DEVELOPMENT PLACEHOLDER</p>
         <h1 id="policy-title">{isTerms ? "Terms of Service" : "Privacy Policy"}</h1>
         <p className="policy-warning" role="note">
           This placeholder is for development only. It is not a published or legally approved policy.

@@ -5,6 +5,7 @@ export type AppSection =
   | "Overview"
   | "Accounts"
   | "Transactions"
+  | "Transfers"
   | "Savings"
   | "Investments"
   | "Reports"
@@ -14,16 +15,13 @@ export type AppSection =
 interface SidebarProps {
   activeSection: AppSection;
   collapsed: boolean;
-  mobileOpen: boolean;
-  workspaceName: string;
   onNavigate: (section: AppSection) => void;
   onToggle: () => void;
-  onCloseMobile: () => void;
 }
 
 const navigationGroups: {
   label: string;
-  items: { label: AppSection; icon: "grid" | "wallet" | "credit-card" | "cash" | "briefcase" | "activity" | "sparkles" }[];
+  items: { label: AppSection; icon: "grid" | "wallet" | "credit-card" | "cash" | "briefcase" | "activity" | "sparkles" | "swap" }[];
 }[] = [
   {
     label: "WORKSPACE",
@@ -31,6 +29,7 @@ const navigationGroups: {
       { label: "Overview", icon: "grid" },
       { label: "Accounts", icon: "wallet" },
       { label: "Transactions", icon: "credit-card" },
+      { label: "Transfers", icon: "swap" },
     ],
   },
   {
@@ -52,23 +51,12 @@ const navigationGroups: {
 export function Sidebar({
   activeSection,
   collapsed,
-  mobileOpen,
-  workspaceName,
   onNavigate,
   onToggle,
-  onCloseMobile,
 }: SidebarProps) {
   return (
-    <>
-      {mobileOpen && (
-        <button
-          aria-label="Close navigation"
-          className="sidebar-backdrop"
-          onClick={onCloseMobile}
-        />
-      )}
       <aside
-        className={`sidebar${collapsed ? " sidebar-collapsed" : ""}${mobileOpen ? " sidebar-mobile-open" : ""}`}
+        className={`sidebar${collapsed ? " sidebar-collapsed" : ""}`}
         aria-label="Main navigation"
       >
         <div className="brand-row">
@@ -84,25 +72,6 @@ export function Sidebar({
           >
             <Icon name="menu" />
           </button>
-          {mobileOpen && (
-            <button
-              className="icon-button sidebar-mobile-close"
-              aria-label="Close navigation"
-              onClick={onCloseMobile}
-            >
-              <Icon name="x" />
-            </button>
-          )}
-        </div>
-
-        <div className="workspace-switcher">
-          <div className="workspace-icon" aria-hidden="true">F</div>
-          {!collapsed && (
-            <div className="workspace-copy">
-              <span className="eyebrow">PERSONAL FINANCE</span>
-              <strong>{workspaceName}</strong>
-            </div>
-          )}
         </div>
 
         {navigationGroups.map((group) => (
@@ -115,10 +84,7 @@ export function Sidebar({
                   aria-current={activeSection === item.label ? "page" : undefined}
                   className={`nav-item${activeSection === item.label ? " nav-item-active" : ""}`}
                   key={item.label}
-                  onClick={() => {
-                    onNavigate(item.label);
-                    onCloseMobile();
-                  }}
+                  onClick={() => onNavigate(item.label)}
                   title={collapsed ? item.label : undefined}
                 >
                   <Icon name={item.icon} size={19} />
@@ -134,24 +100,13 @@ export function Sidebar({
             aria-label="Settings"
             aria-current={activeSection === "Settings" ? "page" : undefined}
             className={`nav-item${activeSection === "Settings" ? " nav-item-active" : ""}`}
-            onClick={() => {
-              onNavigate("Settings");
-              onCloseMobile();
-            }}
+            onClick={() => onNavigate("Settings")}
             title={collapsed ? "Settings" : undefined}
           >
             <Icon name="settings" size={19} />
             {!collapsed && <span>Settings</span>}
           </button>
-          {!collapsed && (
-            <div className="sidebar-footer">
-              <span className="sidebar-footer-mark" aria-hidden="true">F</span>
-              <span>FINWATCH</span>
-              <span className="sidebar-version">Personal finance</span>
-            </div>
-          )}
         </div>
       </aside>
-    </>
   );
 }

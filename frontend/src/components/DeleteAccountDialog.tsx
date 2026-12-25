@@ -34,7 +34,7 @@ export function DeleteAccountDialog({ onClose, onDeleted }: { onClose: () => voi
       >
         <fieldset className="survey-options transaction-form-wide">
           <legend className="field-hint">
-            Optional. Your answer is saved without your name or email, and helps improve FINWATCH.
+            Optional. Your answer is saved without your name or email, and helps us improve.
           </legend>
           {Object.entries(reasons).map(([value, label]) => (
             <label className="survey-option" key={value}>

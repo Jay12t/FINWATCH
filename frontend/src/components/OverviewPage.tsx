@@ -17,6 +17,7 @@ import { EmptyState } from "./EmptyState";
 import { IncomeExpenseChart } from "./IncomeExpenseChart";
 import { TextField } from "./TextField";
 import { TransactionRow } from "./TransactionRow";
+import { Loading } from "./Loading";
 
 const recentCount = 6;
 const cardCount = 3;
@@ -171,7 +172,7 @@ export function OverviewPage({
           <Button onClick={() => setAttempt(attempt + 1)} variant="secondary">Try again</Button>
         </div>
       )}
-      {!data && !loadError && <div className="accounts-loading" role="status">Loading your overview…</div>}
+      {!data && !loadError && <Loading label="Loading your overview…" />}
 
       {data && dashboard && (
         <div className={`overview-content${loading ? " overview-updating" : ""}`} aria-busy={loading}>
@@ -224,7 +225,9 @@ export function OverviewPage({
               <p className="overview-empty">No transactions in this period.</p>
             ) : (
               <ul className="overview-recent" aria-label="Recent transactions">
-                {data.recent.map((transaction) => <TransactionRow key={transaction.id} transaction={transaction} />)}
+                {data.recent.map((transaction) => (
+                  <TransactionRow key={`${transaction.id}:${transaction.accountId}`} transaction={transaction} />
+                ))}
               </ul>
             )}
           </Panel>

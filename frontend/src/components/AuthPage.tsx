@@ -27,7 +27,7 @@ const viewCopy: Record<AuthView, { title: string; description: string }> = {
   },
   register: {
     title: "Create your account",
-    description: "Set up your private FINWATCH account.",
+    description: "It takes about a minute.",
   },
   recovery: {
     title: "Recover your password",
@@ -39,7 +39,7 @@ const viewCopy: Record<AuthView, { title: string; description: string }> = {
   },
   "reset-password": {
     title: "Choose a new password",
-    description: "Set a new password for your FINWATCH account.",
+    description: "Pick one you don’t use anywhere else.",
   },
 };
 
@@ -226,7 +226,6 @@ export function AuthPage({
           <span>FINWATCH<span className="brand-dot">.</span></span>
         </button>
         <div className="auth-aside-copy">
-          <p className="page-eyebrow">PERSONAL FINANCE, IN FOCUS</p>
           <h1>Clarity begins with your own financial picture.</h1>
           <p>Keep the accounts you choose to track organized in one thoughtful workspace.</p>
         </div>
@@ -246,7 +245,6 @@ export function AuthPage({
         </div>
         <div className="auth-card">
           {sessionNotice && <p className="auth-session-notice" role="status">{sessionNotice}</p>}
-          <p className="auth-kicker">FINWATCH ACCOUNT</p>
           <h2 id="auth-title">{copy.title}</h2>
           <p className="auth-description">{copy.description}</p>
 
@@ -425,7 +423,7 @@ export function AuthPage({
               {view === "login" && (
                 <>
                   <button type="button" onClick={() => onNavigate("/password-recovery")}>Forgot password?</button>
-                  <p>New to FINWATCH? <button type="button" onClick={() => onNavigate("/register")}>Create an account</button></p>
+                  <p>New here? <button type="button" onClick={() => onNavigate("/register")}>Create an account</button></p>
                 </>
               )}
               {view === "register" && (
@@ -440,7 +438,7 @@ export function AuthPage({
             </nav>
           )}
         </div>
-        <p className="auth-footer">Your financial information stays within your FINWATCH account.</p>
+        <p className="auth-footer">Your financial information stays within your account.</p>
       </section>
     </main>
   );

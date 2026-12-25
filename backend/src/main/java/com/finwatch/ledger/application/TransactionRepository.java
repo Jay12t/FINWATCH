@@ -28,16 +28,25 @@ public interface TransactionRepository {
     void post(
             FinancialTransaction draft,
             LedgerJournal journal,
-            UUID financialAccountId,
+            List<UUID> financialAccountIds,
             String idempotencyKey,
             byte[] requestHash);
 
     /** Appends an audit event that is not tied to a transaction. */
     void audit(UUID tenantId, UUID actorId, String action, Map<String, String> details);
 
-    Optional<TransactionView> findView(UUID tenantId, UUID transactionId);
+    /** Finds only movements between two financial accounts, not savings contributions or withdrawals. */
+    Optional<TransferView> findTransfer(UUID tenantId, UUID transferId);
 
     /** Newest first. */
+    List<TransferView> findTransfers(UUID tenantId, int limit, long offset);
+
+    long countTransfers(UUID tenantId);
+
+    /** A transfer between two accounts is seen from the account the money left. */
+    Optional<TransactionView> findView(UUID tenantId, UUID transactionId);
+
+    /** Newest first. A transfer between two accounts appears once for each account. */
     List<TransactionView> findHistory(UUID tenantId, HistoryFilter filter, int limit, long offset);
 
     long countHistory(UUID tenantId, HistoryFilter filter);

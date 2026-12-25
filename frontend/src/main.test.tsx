@@ -148,6 +148,62 @@ describe("FINWATCH application shell", () => {
     expect(screen.queryByText("Monthly salary")).toBeNull();
   });
 
+  it.each([
+    ["GH", "/", "Overview"],
+    [null, "/onboarding", "Set up your account"],
+  ])("opens the right page after signing in when the country is %s", async (countryCode, path, heading) => {
+    const usual = fetchMock.getMockImplementation() as typeof fetch;
+    let signedIn = false;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf")) return new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}');
+      if (url.includes("/api/v1/auth/login") || (signedIn && url.includes("/api/v1/auth/me"))) {
+        signedIn = true;
+        return new Response(JSON.stringify({ ...sessionUser, countryCode }));
+      }
+      if (url.includes("/api/v1/auth/me")) return new Response("", { status: 401 });
+      if (url.includes("/api/v1/countries")) return new Response("[]");
+      if (url.includes("/api/v1/onboarding")) return new Response('{"securityQuestionConfigured":false}');
+      return usual(input);
+    });
+    window.history.replaceState(null, "", "/login");
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Email address"), { target: { value: "person@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: heading, level: 1 })).toBeTruthy();
+    expect(window.location.pathname).toBe(path);
+  });
+
+  it("shows the loader exactly until the page's data arrives, however long that takes", async () => {
+    const usual = fetchMock.getMockImplementation() as typeof fetch;
+    const waiting: Record<string, () => void> = {};
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      await new Promise<void>((resolve) => { waiting[path] = resolve; });
+      return usual(input);
+    });
+    const loader = () => document.querySelector(".matrix-loader");
+    const arrive = (path: string) => act(async () => waiting[path]());
+    render(<App />);
+
+    expect(screen.getByText("Opening…")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Know where you stand/ })).toBeNull();
+    await arrive("/api/v1/auth/me");
+    expect(screen.getByText("Loading your overview…")).toBeTruthy();
+    await arrive("/api/v1/dashboard");
+    await arrive("/api/v1/transactions");
+    expect(loader()).toBeTruthy();
+    await arrive("/api/v1/accounts");
+    expect(await screen.findByRole("heading", { name: "Start with your first account" })).toBeTruthy();
+    expect(loader()).toBeNull();
+
+    // A page that needs no data opens at once.
+    fireEvent.click(within(screen.getByLabelText("Main navigation")).getByRole("button", { name: "Investments" }));
+    expect(loader()).toBeNull();
+  });
+
   it("navigates to sections and marks the active destination", async () => {
     await renderApp();
     const sidebar = screen.getByLabelText("Main navigation");
@@ -180,6 +236,16 @@ describe("FINWATCH application shell", () => {
     expect(screen.queryByRole("navigation", { name: "More navigation" })).toBeNull();
   });
 
+  it("closes More navigation when tapping elsewhere", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.pointerDown(screen.getByRole("navigation", { name: "More navigation" }));
+    expect(screen.getByRole("navigation", { name: "More navigation" })).toBeTruthy();
+
+    fireEvent.pointerDown(screen.getByRole("main"));
+    expect(screen.queryByRole("navigation", { name: "More navigation" })).toBeNull();
+  });
+
   it("closes More navigation with Escape", async () => {
     await renderApp();
 
@@ -190,34 +256,17 @@ describe("FINWATCH application shell", () => {
     expect(screen.queryByRole("navigation", { name: "More navigation" })).toBeNull();
   });
 
-  it("opens and closes the mobile navigation drawer after selecting a page", async () => {
+  it("shows the name once, with the logo, and has one phone menu that reaches every page", async () => {
     await renderApp();
+    expect(document.body.textContent?.match(/FINWATCH/g)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Open navigation" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    const sidebar = screen.getByLabelText("Main navigation");
-    expect(within(sidebar).getByRole("button", { name: "Close navigation" })).toBeTruthy();
-    fireEvent.click(within(sidebar).getByRole("button", { name: "Investments" }));
-
-    expect(screen.getByRole("heading", { name: "Investments", level: 1 })).toBeTruthy();
-    expect(screen.queryByLabelText("Close navigation")).toBeNull();
-  });
-
-  it("closes the mobile navigation drawer with its close control and Escape", async () => {
-    await renderApp();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    fireEvent.click(within(screen.getByLabelText("Main navigation")).getByRole("button", { name: "Close navigation" }));
-    expect(document.querySelector(".sidebar-mobile-open")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(document.querySelector(".sidebar-mobile-open")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-    const backdrop = document.querySelector<HTMLButtonElement>(".sidebar-backdrop");
-    if (!backdrop) throw new Error("Open navigation should show its backdrop.");
-    fireEvent.click(backdrop);
-    expect(document.querySelector(".sidebar-mobile-open")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const reachable = [
+      ...within(screen.getByRole("navigation", { name: "Primary navigation" })).getAllByRole("button"),
+      ...within(screen.getByRole("navigation", { name: "More navigation" })).getAllByRole("button"),
+    ].map((button) => button.textContent);
+    for (const link of document.querySelectorAll(".nav-item")) expect(reachable).toContain(link.getAttribute("aria-label"));
   });
 
   it("collapses and expands the desktop sidebar", async () => {

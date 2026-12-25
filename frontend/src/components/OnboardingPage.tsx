@@ -7,6 +7,7 @@ import {
 import { getCountryServices, type CountryServices } from "../api/countryApi";
 import { Button } from "./Button";
 import { CountrySelect } from "./CountrySelect";
+import { Loading } from "./Loading";
 import { TextField } from "./TextField";
 
 const stages = ["Country", "Identity check", "Security", "Complete"];
@@ -117,13 +118,12 @@ export function OnboardingPage({
   }
 
   if (loading) {
-    return <main className="onboarding-page" aria-busy="true"><p role="status">Loading your setup…</p></main>;
+    return <main className="onboarding-page" aria-busy="true"><Loading label="Loading your setup…" /></main>;
   }
 
   return (
     <main className="onboarding-page">
       <section className="onboarding-card surface-card" aria-labelledby="onboarding-title">
-        <p className="auth-kicker">FINWATCH ACCOUNT SETUP</p>
         <h1 id="onboarding-title">Set up your account</h1>
         <p className="auth-description">
           Your country is required. The other steps are optional.
@@ -139,7 +139,7 @@ export function OnboardingPage({
         {stage === 0 && (
           <section aria-labelledby="profile-stage-title">
             <h2 id="profile-stage-title">Where do you live?</h2>
-            <p>FINWATCH uses your country to suggest your currency and show which services are available to you.</p>
+            <p>Your country is used to suggest your currency and to show which services are available to you.</p>
             <form className="auth-form" noValidate onSubmit={(event) => void saveProfile(event)}>
               <CountrySelect
                 disabled={submitting}
@@ -161,7 +161,7 @@ export function OnboardingPage({
             ) : (
               <p>
                 Identity verification is currently unavailable{services ? ` in ${services.country.name}` : ""}.
-                You can use FINWATCH without it. Please do not send us identity documents or ID numbers.
+                You can use everything else without it. Please do not send us identity documents or ID numbers.
               </p>
             )}
             {services?.accountConnections !== "AVAILABLE" && (
@@ -236,7 +236,7 @@ export function OnboardingPage({
             <p>
               Your email is verified and your country is saved. You can change your country in Settings.
             </p>
-            <Button onClick={onDone} type="button">Continue to FINWATCH</Button>
+            <Button onClick={onDone} type="button">Go to Overview</Button>
           </section>
         )}
 

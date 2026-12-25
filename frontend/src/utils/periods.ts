@@ -22,6 +22,23 @@ function dayBefore(isoDate: string): string {
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
+/** Months are "YYYY-MM" strings. */
+export function shiftMonth(month: string, months: number): string {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number - 1 + months, 1)).toISOString().slice(0, 7);
+}
+
+export function monthName(month: string, length: "long" | "short" = "long"): string {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(year, number - 1, 1).toLocaleDateString("en-GB", { month: length, year: "numeric" });
+}
+
+/** The whole month, or up to now when it is the current one. */
+export function monthRange(month: string): DateRange {
+  const from = `${month}-01`;
+  return month === localDate().slice(0, 7) ? { from } : { from, to: dayBefore(`${shiftMonth(month, 1)}-01`) };
+}
+
 /** Periods that end today have no end date, so the newest activity is always counted. */
 export function rangeFor(period: Exclude<Period, "custom">): DateRange {
   switch (period) {

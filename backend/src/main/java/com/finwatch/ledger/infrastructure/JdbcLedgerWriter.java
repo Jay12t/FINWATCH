@@ -96,8 +96,8 @@ final class JdbcLedgerWriter {
         jdbcTemplate.update(
                 "INSERT INTO financial_transactions "
                         + "(id, tenant_id, transaction_type, status, description, occurred_at, actor_id, "
-                        + "category_id, idempotency_key, request_hash, reversal_of_transaction_id) "
-                        + "VALUES (?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?)",
+                        + "category_id, external_reference, idempotency_key, request_hash, reversal_of_transaction_id) "
+                        + "VALUES (?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?)",
                 bytes(draft.id()),
                 bytes(draft.tenantId()),
                 draft.type().name(),
@@ -105,6 +105,7 @@ final class JdbcLedgerWriter {
                 LocalDateTime.ofInstant(draft.occurredAt(), ZoneOffset.UTC),
                 bytes(draft.actorId()),
                 bytes(draft.categoryId()),
+                draft.externalReference(),
                 idempotencyKey,
                 requestHash,
                 bytes(draft.reversalOfTransactionId()));

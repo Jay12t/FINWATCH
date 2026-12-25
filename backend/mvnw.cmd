@@ -11,5 +11,5 @@ if not exist "%WRAPPER_JAR%" (
   echo Maven Wrapper bootstrap JAR is missing: %WRAPPER_JAR% 1>&2
   exit /b 1
 )
-"%JAVACMD%" -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%BASEDIR%" org.apache.maven.wrapper.MavenWrapperMain %*
+"%JAVACMD%" -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%BASEDIR%." org.apache.maven.wrapper.MavenWrapperMain %*
 exit /b %ERRORLEVEL%

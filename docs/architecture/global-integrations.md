@@ -119,5 +119,5 @@ account always has exactly one card and a card cannot disagree with the ledger.
 ## Decisions needed before milestone 2
 
 1. Which provider to contract, for which country first. This sets the cost and the documents needed.
-2. A real privacy policy and terms. The current pages are placeholders.
+2. A reviewed privacy policy and terms. The current pages are drafts that no lawyer has checked.
 3. A legal review for the first country, including how long data is kept.

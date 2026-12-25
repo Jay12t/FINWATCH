@@ -1,5 +1,9 @@
 # FINWATCH Foundation v1
 
+This document records the decisions behind the foundation, including parts that are planned and not
+built. For a shorter description of what exists today, see [System design](system-design.md),
+[Database architecture](database-architecture.md) and [Security architecture](security-architecture.md).
+
 ## Scope
 
 FINWATCH is a modular monolith: one Spring Boot backend, one React/TypeScript
@@ -44,7 +48,10 @@ contracts. Infrastructure implements ports owned by application/domain.
 Controllers do not contain business rules. A module uses another module's
 published application contract rather than reaching into its repositories.
 
-Planned modules:
+Modules. `identity`, `country`, `account` and `ledger` exist, together with `savings`, `dashboard` and
+`activity`, which were added later. `enterprise`, `consent`, `providers`, `analytics`, `notifications`,
+`advisory` and `audit` are planned and have no code; memberships and ledger audit events currently live
+in `identity` and `ledger`:
 
 - `identity`: authenticated principals and identity verification records;
   Ghana Card verification is distinct from account discovery.
@@ -100,13 +107,13 @@ trees and speculative abstractions.
   ledger account. Tenant/account composite keys constrain ledger references.
 - Identity verification, financial account discovery, and provider
   authorization are separate states and permissions.
-- Provider access requires valid consent for the specific purpose and scope.
+- Provider access, once built, requires valid consent for the specific purpose and scope.
   Revocation and expiry must be checked before data access or synchronization.
 - Secrets are externalized; banking credentials are never stored. Future
   provider tokens require managed storage and least-privilege access.
-- Structured logs include correlation context but redact credentials, tokens,
-  government identifiers, and unnecessary financial details. Audit events
-  are separate, append-only business/security records.
+- Logs are structured and must never contain credentials, tokens, government
+  identifiers, or unnecessary financial details. Ledger audit events are
+  separate, append-only records. Correlation identifiers are planned.
 
 ## Financial ledger and data relationships
 
@@ -126,10 +133,9 @@ tenant ── financial_account
 tenant ── transaction_category ── financial_transaction
 tenant ── ledger_audit_event
 
+Planned, with no tables yet:
 user / tenant ── consent_record ── provider_connection
                                                    └── financial_account (optional)
-
-module actions ── audit_event
 ```
 
 - Store money using Java `BigDecimal` and MySQL `DECIMAL`; floating-point types
@@ -220,11 +226,10 @@ module actions ── audit_event
 
 REST endpoints use `/api/v1`. Controllers validate inputs and map DTOs to
 application commands. OpenAPI describes public request/response contracts.
-Centralized exception handling returns a stable, sanitized error shape and
-correlation identifier without SQL details, stack traces, or secrets.
+Errors use the problem-details shape without SQL details, stack traces, or
+secrets. Correlation identifiers are planned and not built.
 
-Structured application logs use consistent timestamp, level, service, module,
-and correlation fields, with sensitive values redacted. Health checks expose
+Application logs are written to the console as structured JSON. Health checks expose
 service readiness without exposing business data.
 
 ## Testing
@@ -237,8 +242,8 @@ service readiness without exposing business data.
   tests cover opening-balance preservation, tenant-scoped constraints, and
   append-only audit/posted-entry behavior. Transaction tests cover posting,
   reversal, idempotent and concurrent submissions, rollback, and tenant isolation.
-- Security tests cover authentication, role checks, ownership, tenant
-  isolation, and consent requirements.
+- Security tests cover authentication, ownership, and tenant isolation. Role and
+  consent tests will come with those features.
 - Frontend tests cover shared UI/API behavior and critical flows.
 - Docker-dependent tests are explicitly skipped when Docker is unavailable;
   a skipped test is not a passing integration verification.

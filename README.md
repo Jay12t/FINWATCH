@@ -1,49 +1,228 @@
 # FINWATCH
 
-FINWATCH is a financial monitoring platform under development. The current
-repository milestone establishes the backend, frontend, database migration,
-and local development foundations. No bank or mobile-money provider integration
-is operational.
+FINWATCH helps people record and understand their money. You add your own accounts, record what
+comes in and goes out, set savings goals, and see reports built from those records.
 
-## Technology
+It is **under development and has not been released**. FINWATCH does not hold or move real money,
+and no bank or mobile money provider is connected. Every account and balance is typed in by its owner.
 
-- Java 21 and Spring Boot, built with the Maven Wrapper
-- React and TypeScript with Vite
-- MySQL with Flyway-managed schema migrations
-- Docker Compose for local development
+> **Repository access:** this repository is private. GitHub shows "404" for every page in it,
+> including the documents linked below, unless you are signed in to an account that has access.
 
-## Local development
+## Contents
 
-Prerequisites: Java 21, Node.js 24, npm, and Docker Desktop with Docker Compose.
+- [Features and implementation status](#features-and-implementation-status)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Environment configuration](#environment-configuration)
+- [Running the application](#running-the-application)
+- [API documentation](#api-documentation)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [Security considerations](#security-considerations)
+- [Roadmap](#roadmap)
 
-1. Copy `.env.example` to `.env` and set unique local development values. Do not
-   commit `.env` or use development credentials outside your machine.
-2. Start the services with `docker compose up --build`.
-3. Check backend health at <http://localhost:8080/actuator/health> and the
-   frontend at <http://localhost:5173/>.
+## Features and implementation status
 
-The backend identity stage provides registration, login/logout, current-session,
-email-verification, and password-recovery endpoints under `/api/v1/auth`.
-Business APIs other than authentication still require a session and are denied
-until their capabilities are implemented. The dashboard has not yet been
-connected to authenticated account data.
+| Feature | Status | Notes |
+|---|---|---|
+| Registration, email verification, sign-in | Working | Needs an email (SMTP) account; people must be 18 or older |
+| Password recovery and optional security question | Working | Needs SMTP |
+| Country of residence | Working | 249 countries; sets the suggested currency |
+| Accounts | Working | Added by hand: bank, mobile money, cash, savings, investment, cryptocurrency |
+| Income and expenses | Working | Categories, filters, and reversal instead of editing |
+| Transfers between your own accounts | Working | Both accounts must use the same currency |
+| Savings goals | Working | Add, withdraw, pause, complete |
+| Overview, monthly reports and insights | Working | Built only from your own records; reports download as CSV |
+| Delete account | Working | Erases the person's records from the live database |
+| Phone layouts, light and dark themes | Working | |
+| Terms and privacy pages | Draft | Not reviewed by a lawyer |
+| Investments page | Not built | The page exists and says so |
+| Identity verification | Not built | Design only |
+| Bank and mobile money connections | Not built | Design only |
+| Notifications, shared workspaces, advice | Not built | |
 
-Verification and recovery email delivery requires SMTP. Configure
-`FINWATCH_EMAIL_SMTP_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
-`SMTP_PASSWORD`, and `FINWATCH_EMAIL_FROM` in the untracked local `.env` only
-after obtaining valid mail-provider settings. Never commit those values.
-Leave SMTP disabled until configured; registration and recovery return an
-explicit service-unavailable response while email delivery is unavailable.
-For local plain-HTTP development, `SESSION_COOKIE_SECURE=false`; production
-should retain secure cookies and use HTTPS.
+## Technology stack
 
-## Tests
+| Part | Technology |
+|---|---|
+| Backend | Java 21, Spring Boot 3.5, Spring Security, Maven Wrapper |
+| Frontend | React 19, TypeScript, Vite 7 |
+| Database | MySQL 8.4, with Flyway migrations |
+| API description | OpenAPI through springdoc |
+| Tests | JUnit 5, Testcontainers, Vitest, Testing Library |
+| Local environment | Docker Compose |
 
-Run backend unit and integration tests with
-`.\backend\mvnw.cmd -f backend\pom.xml verify`. MySQL integration tests use
-Testcontainers and are skipped when Docker is unavailable. In PowerShell, run
-frontend checks with `npm.cmd --prefix frontend test` and
-`npm.cmd --prefix frontend run build`.
+## Architecture
 
-See [the Foundation v1 architecture](docs/architecture/foundation-v1.md) for
-module boundaries, security requirements, data design, and milestone scope.
+FINWATCH is a modular monolith: one Spring Boot backend, one React frontend and one MySQL database.
+Money is recorded in a double-entry ledger whose posted entries cannot be edited.
+
+| Document | What it covers |
+|---|---|
+| [System design](docs/architecture/system-design.md) | The parts, the modules and how a request flows |
+| [Database architecture](docs/architecture/database-architecture.md) | Tables, ledger rules and migrations |
+| [Security architecture](docs/architecture/security-architecture.md) | Sign-in, sessions, data separation and known gaps |
+| [Foundation v1](docs/architecture/foundation-v1.md) | Module boundaries, detailed ledger decisions and milestones |
+| [Global integrations](docs/architecture/global-integrations.md) | The country registry, and the design for work not built yet |
+
+## Prerequisites
+
+To run FINWATCH:
+
+- Docker Desktop with Docker Compose
+- Git
+
+To run the tests or work on the code outside Docker, also install:
+
+- Java 21
+- Node.js 24, which includes npm
+
+## Installation
+
+```powershell
+git clone https://github.com/Jay12t/FINWATCH.git
+```
+
+```powershell
+cd FINWATCH
+```
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then fill in `.env` as described next. The [setup guide](docs/development/setup-guide.md) has every
+step in detail, with help for common problems.
+
+## Environment configuration
+
+Settings are read from `.env`, which Git ignores. [`.env.example`](.env.example) lists every name
+without any secret value.
+
+| Setting | Needed | Purpose |
+|---|---|---|
+| `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Yes | Your own values for the local database |
+| `FINWATCH_EMAIL_SMTP_ENABLED` | To register | Set to `true` once the SMTP settings are filled in |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS_MODE`, `SMTP_USERNAME`, `SMTP_PASSWORD` | To register | The account that sends verification and recovery emails |
+| `FINWATCH_EMAIL_FROM` | No | Sender address; defaults to `SMTP_USERNAME` |
+| `FRONTEND_URL`, `FRONTEND_ORIGINS` | No | The website address used in emails, and the origins allowed to call the API |
+| `SESSION_COOKIE_SECURE` | No | `false` only for local HTTP; must be `true` with HTTPS |
+
+Registration and password recovery answer "service unavailable" until SMTP is configured.
+Never commit `.env`, and never reuse local passwords anywhere else.
+
+## Running the application
+
+```powershell
+docker compose up --build
+```
+
+These addresses are **local development endpoints**. They work only on the computer that is running
+FINWATCH, and only while it is running. They are not public websites.
+
+| Local address | What it is |
+|---|---|
+| `http://localhost:5173/` | The website |
+| `http://localhost:8080/actuator/health` | Backend health check |
+| `http://localhost:8080/swagger-ui/index.html` | Interactive API description |
+| `localhost:3307` | MySQL, unless `MYSQL_PORT` is changed |
+
+Stop everything with `docker compose down`. Your data is kept in a Docker volume. Adding `-v` to that
+command deletes the data.
+
+## API documentation
+
+The [API documentation](docs/api/api-documentation.md) lists every endpoint, how to sign in, and the
+rules for money and retries. While the backend is running, the generated OpenAPI description is at
+the local addresses `http://localhost:8080/swagger-ui/index.html` and
+`http://localhost:8080/v3/api-docs`.
+
+## Testing
+
+Run these from the repository folder in PowerShell.
+
+Backend unit and integration tests:
+
+```powershell
+.\backend\mvnw.cmd -f backend\pom.xml verify
+```
+
+Frontend tests:
+
+```powershell
+npm.cmd --prefix frontend ci
+```
+
+```powershell
+npm.cmd --prefix frontend test
+```
+
+Frontend type check and production build:
+
+```powershell
+npm.cmd --prefix frontend run build
+```
+
+The database tests start a temporary MySQL with Testcontainers. They are **skipped when Docker is not
+running**, and a skipped test proves nothing.
+
+## Project structure
+
+```text
+FINWATCH/
+├── README.md
+├── docker-compose.yml        Local MySQL, backend and frontend
+├── .env.example              Setting names, without secrets
+├── docs/
+│   ├── architecture/         Design and decisions
+│   ├── api/                  API documentation
+│   └── development/          Setup guide
+├── backend/
+│   └── src/
+│       ├── main/java/com/finwatch/
+│       │   ├── account/      Accounts people add
+│       │   ├── activity/     Public combined counts
+│       │   ├── config/       Security configuration
+│       │   ├── country/      Country registry
+│       │   ├── dashboard/    Read-only totals
+│       │   ├── identity/     Users, sign-in, email, account deletion
+│       │   ├── ledger/       Transactions, transfers, categories
+│       │   └── savings/      Savings goals
+│       ├── main/resources/db/migration/   Flyway migrations
+│       └── test/
+└── frontend/
+    └── src/
+        ├── api/              Calls to the backend
+        ├── components/       Pages and shared parts
+        ├── content/          Terms and privacy text
+        └── utils/            Money, dates, reports, insights
+```
+
+## Security considerations
+
+- FINWATCH never asks for bank passwords, PINs or one-time codes, and keeps at most the last four
+  digits of an account number.
+- Passwords need at least 12 characters and are stored as BCrypt hashes.
+- Sign-in uses a server-side session in an HttpOnly cookie, and every change needs a CSRF token.
+- Each person's records are kept apart by a workspace ID taken from the session, never from the request.
+- Secrets belong in `.env` locally and in a managed secret store in production.
+
+There are known gaps to close before any public release, including no limit on wrong password
+attempts. They are listed in the [security architecture](docs/architecture/security-architecture.md#known-gaps).
+No legal or regulatory compliance is claimed.
+
+## Roadmap
+
+Planned work, in no promised order or date:
+
+1. Before a public release: limit wrong password attempts, have the terms and privacy pages reviewed,
+   and set up hosting with HTTPS, backups and managed secrets.
+2. Investment tracking entered by hand.
+3. Identity verification through an authorised provider.
+4. Bank and mobile money connections, then choosing accounts and importing transactions.
+
+Steps 3 and 4 are designed in [Global integrations](docs/architecture/global-integrations.md). They
+depend on contracting real providers and on legal review.

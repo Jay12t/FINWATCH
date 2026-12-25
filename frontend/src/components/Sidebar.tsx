@@ -1,35 +1,58 @@
 import { Icon } from "./Icon";
 
-export type DashboardSection =
+export type AppSection =
   | "Overview"
-  | "Transactions"
   | "Accounts"
+  | "Transactions"
+  | "Savings"
+  | "Investments"
+  | "Reports"
   | "Insights"
   | "Settings";
 
 interface SidebarProps {
-  activeSection: DashboardSection;
+  activeSection: AppSection;
   collapsed: boolean;
   mobileOpen: boolean;
-  onNavigate: (section: DashboardSection) => void;
+  workspaceName: string;
+  onNavigate: (section: AppSection) => void;
   onToggle: () => void;
   onCloseMobile: () => void;
 }
 
-const primaryNavigation: {
-  label: DashboardSection;
-  icon: "grid" | "credit-card" | "wallet" | "activity";
+const navigationGroups: {
+  label: string;
+  items: { label: AppSection; icon: "grid" | "wallet" | "credit-card" | "cash" | "briefcase" | "activity" | "sparkles" }[];
 }[] = [
-  { label: "Overview", icon: "grid" },
-  { label: "Transactions", icon: "credit-card" },
-  { label: "Accounts", icon: "wallet" },
-  { label: "Insights", icon: "activity" },
+  {
+    label: "WORKSPACE",
+    items: [
+      { label: "Overview", icon: "grid" },
+      { label: "Accounts", icon: "wallet" },
+      { label: "Transactions", icon: "credit-card" },
+    ],
+  },
+  {
+    label: "PLAN",
+    items: [
+      { label: "Savings", icon: "cash" },
+      { label: "Investments", icon: "briefcase" },
+    ],
+  },
+  {
+    label: "ANALYZE",
+    items: [
+      { label: "Reports", icon: "activity" },
+      { label: "Insights", icon: "sparkles" },
+    ],
+  },
 ];
 
 export function Sidebar({
   activeSection,
   collapsed,
   mobileOpen,
+  workspaceName,
   onNavigate,
   onToggle,
   onCloseMobile,
@@ -48,10 +71,10 @@ export function Sidebar({
         aria-label="Main navigation"
       >
         <div className="brand-row">
-          <a className="brand" href="#overview" onClick={() => onNavigate("Overview")}>
+          <button className="brand" type="button" aria-label="FINWATCH overview" onClick={() => onNavigate("Overview")}>
             <span className="brand-mark" aria-hidden="true"><span /></span>
-            {!collapsed && <span className="brand-name">finwatch<span>.</span></span>}
-          </a>
+            {!collapsed && <span className="brand-name">FINWATCH<span>.</span></span>}
+          </button>
           <button
             className="icon-button sidebar-collapse"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -60,71 +83,72 @@ export function Sidebar({
           >
             <Icon name="menu" />
           </button>
+          {mobileOpen && (
+            <button
+              className="icon-button sidebar-mobile-close"
+              aria-label="Close navigation"
+              onClick={onCloseMobile}
+            >
+              <Icon name="x" />
+            </button>
+          )}
         </div>
 
         <div className="workspace-switcher">
-          <div className="workspace-icon">A</div>
+          <div className="workspace-icon" aria-hidden="true">F</div>
           {!collapsed && (
             <div className="workspace-copy">
-              <span className="eyebrow">PERSONAL SPACE</span>
-              <strong>My finances</strong>
+              <span className="eyebrow">PERSONAL FINANCE</span>
+              <strong>{workspaceName}</strong>
             </div>
           )}
-          {!collapsed && <Icon name="chevron-down" size={15} className="workspace-chevron" />}
         </div>
 
-        <div className="nav-section-label">{!collapsed && "WORKSPACE"}</div>
-        <nav className="nav-list" aria-label="Workspace">
-          {primaryNavigation.map((item) => (
-            <button
-              key={item.label}
-              className={`nav-item${activeSection === item.label ? " nav-item-active" : ""}`}
-              aria-current={activeSection === item.label ? "page" : undefined}
-              title={collapsed ? item.label : undefined}
-              onClick={() => {
-                onNavigate(item.label);
-                onCloseMobile();
-              }}
-            >
-              <Icon name={item.icon} size={19} />
-              {!collapsed && <span>{item.label}</span>}
-              {!collapsed && item.label === "Transactions" && (
-                <span className="nav-count">12</span>
-              )}
-            </button>
-          ))}
-        </nav>
+        {navigationGroups.map((group) => (
+          <section className="nav-group" key={group.label}>
+            {!collapsed && <h2 className="nav-section-label">{group.label}</h2>}
+            <nav className="nav-list" aria-label={group.label.toLowerCase()}>
+              {group.items.map((item) => (
+                <button
+                  aria-label={item.label}
+                  aria-current={activeSection === item.label ? "page" : undefined}
+                  className={`nav-item${activeSection === item.label ? " nav-item-active" : ""}`}
+                  key={item.label}
+                  onClick={() => {
+                    onNavigate(item.label);
+                    onCloseMobile();
+                  }}
+                  title={collapsed ? item.label : undefined}
+                >
+                  <Icon name={item.icon} size={19} />
+                  {!collapsed && <span>{item.label}</span>}
+                </button>
+              ))}
+            </nav>
+          </section>
+        ))}
 
-        <div className="nav-section-label nav-section-spaced">{!collapsed && "PREFERENCES"}</div>
-        <nav className="nav-list" aria-label="Preferences">
+        <div className="sidebar-bottom">
           <button
-            className={`nav-item${activeSection === "Settings" ? " nav-item-active" : ""}`}
+            aria-label="Settings"
             aria-current={activeSection === "Settings" ? "page" : undefined}
-            title={collapsed ? "Settings" : undefined}
+            className={`nav-item${activeSection === "Settings" ? " nav-item-active" : ""}`}
             onClick={() => {
               onNavigate("Settings");
               onCloseMobile();
             }}
+            title={collapsed ? "Settings" : undefined}
           >
             <Icon name="settings" size={19} />
             {!collapsed && <span>Settings</span>}
           </button>
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="privacy-card">
-            <span className="privacy-dot" />
-            {!collapsed && (
-              <div>
-                <strong>Private by design</strong>
-                <span>Your data stays yours</span>
-              </div>
-            )}
-          </div>
-          <button className="nav-item support-item" title={collapsed ? "Help & support" : undefined}>
-            <Icon name="help" size={19} />
-            {!collapsed && <span>Help & support</span>}
-          </button>
+          {!collapsed && (
+            <div className="sidebar-footer">
+              <span className="sidebar-footer-mark" aria-hidden="true">F</span>
+              <span>FINWATCH</span>
+              <span className="sidebar-version">Personal finance</span>
+            </div>
+          )}
         </div>
       </aside>
     </>

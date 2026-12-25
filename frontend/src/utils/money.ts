@@ -1,0 +1,54 @@
+interface DecimalParts {
+  negative: boolean;
+  integer: string;
+  fraction: string;
+}
+
+function decimalParts(value: string): DecimalParts {
+  const match = /^(-?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(value);
+  if (!match) throw new Error("Invalid decimal amount.");
+
+  const sign = match[1] === "-";
+  const originalInteger = match[2];
+  const fraction = match[3] ?? "";
+  const exponent = Number(match[4] ?? "0");
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 40) {
+    throw new Error("Decimal amount is outside the supported range.");
+  }
+
+  const digits = originalInteger + fraction;
+  const point = originalInteger.length + exponent;
+  const expandedInteger = point <= 0 ? "0" : point >= digits.length
+    ? digits + "0".repeat(point - digits.length)
+    : digits.slice(0, point);
+  const expandedFraction = point <= 0
+    ? "0".repeat(-point) + digits
+    : point >= digits.length
+      ? ""
+      : digits.slice(point);
+  const integer = expandedInteger.replace(/^0+(?=\d)/, "");
+  const nonZero = /[1-9]/.test(integer + expandedFraction);
+  return { negative: sign && nonZero, integer, fraction: expandedFraction };
+}
+
+export function formatMoney(amount: string, currency: string): string {
+  const parts = decimalParts(amount);
+  let fraction = parts.fraction.replace(/0+$/, "");
+  if (fraction.length < 2) fraction = fraction.padEnd(2, "0");
+  const integer = BigInt(parts.integer).toLocaleString("en-GH");
+  const sign = parts.negative ? "−" : "";
+  return `${currency} ${sign}${integer}.${fraction}`;
+}
+
+export function isZeroMoney(amount: string): boolean {
+  const parts = decimalParts(amount);
+  return !/[1-9]/.test(parts.integer + parts.fraction);
+}
+
+export function validOpeningBalance(amount: string): boolean {
+  return /^-?(?:0|[1-9]\d{0,15})(?:\.\d{1,8})?$/.test(amount);
+}
+
+export function withinPasswordByteLimit(password: string): boolean {
+  return new TextEncoder().encode(password).length <= 72;
+}

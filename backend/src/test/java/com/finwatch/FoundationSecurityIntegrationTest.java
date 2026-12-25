@@ -4,15 +4,21 @@ import com.finwatch.account.application.FinancialAccountRepository;
 import com.finwatch.account.application.FinancialAccountLedgerProvisioner;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpSession;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Optional;
@@ -40,6 +46,9 @@ class FoundationSecurityIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @Test
     void healthEndpointIsPublic() throws Exception {
         mockMvc.perform(get("/actuator/health"))
@@ -54,8 +63,53 @@ class FoundationSecurityIntegrationTest {
 
     @Test
     void csrfBootstrapIsPublic() throws Exception {
-        mockMvc.perform(get("/api/v1/auth/csrf"))
+        var result = mockMvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk());
+        JsonNode response = objectMapper.readTree(result.andReturn().getResponse().getContentAsString());
+        assertThat(response.path("headerName").asText()).isEqualTo("X-XSRF-TOKEN");
+        assertThat(response.path("token").asText()).isNotBlank();
+        assertThat(result.andReturn().getResponse().getCookie("XSRF-TOKEN")).isNotNull();
+        assertThat(result.andReturn().getResponse().getCookie("JSESSIONID")).isNull();
+    }
+
+    @Test
+    void corsAllowsBothLocalBrowserOriginsWithCredentials() throws Exception {
+        for (String origin : new String[] {
+                "http://localhost:5173",
+                "http://127.0.0.1:5173"
+        }) {
+            mockMvc.perform(options("/api/v1/auth/register")
+                            .header("Origin", origin)
+                            .header("Access-Control-Request-Method", "POST")
+                            .header("Access-Control-Request-Headers", "content-type,x-xsrf-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+        }
+    }
+
+    @Test
+    void staleSessionIsDiscardedWithoutBlockingPublicCsrfBootstrap() throws Exception {
+        UUID userId = UUID.randomUUID();
+        FinwatchUserPrincipal stalePrincipal = new FinwatchUserPrincipal(
+                userId,
+                UUID.randomUUID(),
+                "person@example.com",
+                "Person",
+                "hashed-password",
+                "OWNER",
+                0,
+                true);
+        org.mockito.Mockito.when(identityRepository.findCredentialVersion(userId))
+                .thenReturn(Optional.of(1));
+        MockHttpSession staleSession = new MockHttpSession();
+
+        mockMvc.perform(get("/api/v1/auth/csrf")
+                        .session(staleSession)
+                        .with(user(stalePrincipal)))
+                .andExpect(status().isOk());
+
+        assertThat(staleSession.isInvalid()).isTrue();
     }
 
     @Test

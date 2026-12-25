@@ -42,7 +42,8 @@ class DatabaseMigrationIntegrationTest {
                         + "AND table_name IN ('tenants', 'users', 'tenant_memberships', "
                         + "'email_verification_tokens', 'password_reset_tokens', 'financial_accounts', "
                         + "'ledger_accounts', 'transaction_categories', 'financial_transactions', "
-                        + "'ledger_entries', 'ledger_audit_events')",
+                        + "'ledger_entries', 'ledger_audit_events', "
+                        + "'email_verification_codes', 'user_security_questions')",
                 Integer.class);
         Integer credentialVersionColumnCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns "
@@ -70,12 +71,12 @@ class DatabaseMigrationIntegrationTest {
                                 + "AND table_name = 'v_ledger_balance_reconciliation'",
                         Integer.class);
 
-        assertThat(requiredTableCount).isEqualTo(11);
+        assertThat(requiredTableCount).isEqualTo(13);
         assertThat(credentialVersionColumnCount).isEqualTo(1);
         assertThat(accountClassColumnCount).isEqualTo(1);
         assertThat(balancePrecision).isEqualTo(24);
         assertThat(balanceScale).isEqualTo(8);
         assertThat(reconciliationViewCount).isEqualTo(1);
-        assertThat(flyway.info().applied()).hasSize(5);
+        assertThat(flyway.info().applied()).hasSize(6);
     }
 }

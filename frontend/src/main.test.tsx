@@ -1,6 +1,20 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+
+const sessionUser = {
+  id: "user-1",
+  tenantId: "tenant-1",
+  email: "person@example.test",
+  displayName: "Test User",
+  role: "USER",
+};
+let fetchMock: ReturnType<typeof vi.fn>;
+
+async function renderApp() {
+  render(<App />);
+  await screen.findByRole("heading", { name: "Overview", level: 1 });
+}
 
 function mockSystemTheme(initialDark: boolean) {
   let isDark = initialDark;
@@ -30,110 +44,262 @@ function mockSystemTheme(initialDark: boolean) {
 beforeEach(() => {
   window.localStorage.clear();
   mockSystemTheme(false);
+  fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).includes("/api/v1/auth/me")) {
+      return new Response(JSON.stringify(sessionUser), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (String(input).includes("/api/v1/accounts")) {
+      return new Response("[]", {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
   delete document.documentElement.dataset.theme;
 });
 
-describe("FINWATCH dashboard", () => {
-  it("renders clearly labeled sample financial figures", () => {
+describe("FINWATCH application shell", () => {
+  it("shows a real public landing page and routes its primary call to registration", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/v1/auth/me")) {
+        return new Response('{"detail":"An authenticated user is required"}', { status: 401 });
+      }
+      return new Response(null, { status: 404 });
+    });
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "Good afternoon, Akosua" })).toBeTruthy();
-    expect(screen.getByText(/illustrative sample figures, not your actual finances/i)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Income vs. expenses" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Activity overview" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Recent transactions" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /Know where you stand/ })).toBeTruthy();
+    expect(screen.queryByText(/GH₵\s?24,680\.50/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create your account" }));
+
+    expect(await screen.findByRole("heading", { name: "Create your account", level: 2 })).toBeTruthy();
+    expect(window.location.pathname).toBe("/register");
   });
 
-  it("filters sample transactions by type and search", () => {
+  it.each([
+    ["/terms", "Terms of Service"],
+    ["/privacy", "Privacy Policy"],
+  ])("keeps signed-out visitors on %s instead of redirecting to sign in", async (policyPath, heading) => {
+    fetchMock.mockImplementation(async () =>
+      new Response('{"detail":"An authenticated user is required"}', { status: 401 }));
+    window.history.replaceState(null, "", policyPath);
+    render(<App />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
+    expect(window.location.pathname).toBe(policyPath);
+  });
+
+  it("keeps Light, Dark and System theme switching available on public landing and auth pages", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/v1/auth/me")) {
+        return new Response('{"detail":"An authenticated user is required"}', { status: 401 });
+      }
+      return new Response(null, { status: 404 });
+    });
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Expenses" }));
-    expect(screen.getByText("Shoprite Accra Mall")).toBeTruthy();
-    expect(screen.queryByText("Kofi Mensah")).toBeNull();
+    await screen.findByRole("heading", { name: /Know where you stand/ });
+    fireEvent.click(screen.getByLabelText("Appearance options"));
+    const themeMenu = screen.getByRole("group", { name: "Appearance theme" });
+    fireEvent.click(within(themeMenu).getByRole("button", { name: "Light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
 
-    fireEvent.click(screen.getByRole("button", { name: "Income" }));
-    expect(screen.getByText("Kofi Mensah")).toBeTruthy();
+    const headerActions = document.querySelector<HTMLElement>(".landing-header-actions");
+    if (!headerActions) throw new Error("Landing header actions should be visible.");
+    fireEvent.click(within(headerActions).getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeTruthy();
+    expect(screen.getByLabelText("Appearance options")).toBeTruthy();
+  });
+
+  it("shows a truthful overview without demo identity, balances, or transactions", async () => {
+    await renderApp();
+
+    expect(screen.getByRole("heading", { name: "Overview", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your overview is being prepared" })).toBeTruthy();
+    expect(screen.queryByText("Akosua Mensah")).toBeNull();
+    expect(screen.queryByText(/GH₵\s?24,680\.50/)).toBeNull();
     expect(screen.queryByText("Shoprite Accra Mall")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Search transactions" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Search transactions" }), {
-      target: { value: "salary" },
-    });
-    expect(screen.getByText("Monthly salary")).toBeTruthy();
-    expect(screen.queryByText("Kofi Mensah")).toBeNull();
+    expect(screen.queryByText("Monthly salary")).toBeNull();
   });
 
-  it("adds a transaction to local sample data only", () => {
-    render(<App />);
+  it("navigates to sections and marks the active destination", async () => {
+    await renderApp();
+    const sidebar = screen.getByLabelText("Main navigation");
 
-    fireEvent.click(screen.getByRole("button", { name: "Record transaction" }));
-    const dialog = screen.getByRole("dialog", { name: "Record a transaction" });
-    fireEvent.change(within(dialog).getByLabelText("Description"), {
-      target: { value: "Weekend market" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GH₵)"), {
-      target: { value: "125.50" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add to sample" }));
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Accounts" }));
 
-    expect(screen.getByText("Weekend market")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("sample activity only");
+    expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
+    expect(within(sidebar).getByRole("button", { name: "Accounts" }).getAttribute("aria-current")).toBe("page");
+    expect(await screen.findByRole("heading", { name: "No accounts yet" })).toBeTruthy();
   });
 
-  it("validates a sample transaction amount before adding", () => {
-    render(<App />);
+  it("navigates with the mobile primary navigation", async () => {
+    await renderApp();
+    const mobileNavigation = screen.getByRole("navigation", { name: "Primary navigation" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Record transaction" }));
-    const dialog = screen.getByRole("dialog", { name: "Record a transaction" });
-    fireEvent.change(within(dialog).getByLabelText("Description"), {
-      target: { value: "Weekend market" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Amount (GH₵)"), {
-      target: { value: "0" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add to sample" }));
+    fireEvent.click(within(mobileNavigation).getByRole("button", { name: "Accounts" }));
 
-    expect(within(dialog).getByRole("alert").textContent).toBe("Enter an amount greater than zero.");
-    expect(screen.queryByText("Weekend market")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
+    expect(within(mobileNavigation).getByRole("button", { name: "Accounts" }).getAttribute("aria-current")).toBe("page");
   });
 
-  it("supports dark, light, and system themes with persistence and live system updates", () => {
-    const systemTheme = mockSystemTheme(true);
-    const { unmount } = render(<App />);
+  it("opens More navigation and routes to its selected section", async () => {
+    await renderApp();
 
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(window.localStorage.getItem("finwatch.theme")).toBe("system");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const moreNavigation = screen.getByRole("navigation", { name: "More navigation" });
+    fireEvent.click(within(moreNavigation).getByRole("button", { name: "Reports" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
-    expect(screen.getByRole("button", { name: "System Default" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Reports", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "More navigation" })).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Light Mode" }));
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(window.localStorage.getItem("finwatch.theme")).toBe("light");
+  it("closes More navigation with Escape", async () => {
+    await renderApp();
 
-    unmount();
-    render(<App />);
-    expect(document.documentElement.dataset.theme).toBe("light");
-    fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("navigation", { name: "More navigation" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Dark Mode" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "More navigation" })).toBeNull();
+  });
+
+  it("opens and closes the mobile navigation drawer after selecting a page", async () => {
+    await renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    const sidebar = screen.getByLabelText("Main navigation");
+    expect(within(sidebar).getByRole("button", { name: "Close navigation" })).toBeTruthy();
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Investments" }));
+
+    expect(screen.getByRole("heading", { name: "Investments", level: 1 })).toBeTruthy();
+    expect(screen.queryByLabelText("Close navigation")).toBeNull();
+  });
+
+  it("closes the mobile navigation drawer with its close control and Escape", async () => {
+    await renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.click(within(screen.getByLabelText("Main navigation")).getByRole("button", { name: "Close navigation" }));
+    expect(document.querySelector(".sidebar-mobile-open")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector(".sidebar-mobile-open")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+    const backdrop = document.querySelector<HTMLButtonElement>(".sidebar-backdrop");
+    if (!backdrop) throw new Error("Open navigation should show its backdrop.");
+    fireEvent.click(backdrop);
+    expect(document.querySelector(".sidebar-mobile-open")).toBeNull();
+  });
+
+  it("collapses and expands the desktop sidebar", async () => {
+    await renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(document.querySelector(".app-shell")?.classList.contains("shell-collapsed")).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    expect(document.querySelector(".app-shell")?.classList.contains("shell-collapsed")).toBe(false);
+  });
+
+  it("persists light and dark appearance selections", async () => {
+    await renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const appearancePanel = screen.getByRole("region", { name: "Appearance" });
+    const themeOptions = within(appearancePanel).getByRole("group", { name: "Appearance theme" });
+    fireEvent.click(within(themeOptions).getByRole("button", { name: "Dark" }));
+
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem("finwatch.theme")).toBe("dark");
 
-    fireEvent.click(screen.getByRole("button", { name: "System Default" }));
+    fireEvent.click(within(themeOptions).getByRole("button", { name: "Light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.localStorage.getItem("finwatch.theme")).toBe("light");
+
+    fireEvent.click(within(themeOptions).getByRole("button", { name: "System" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.localStorage.getItem("finwatch.theme")).toBe("system");
+  });
+
+  it("opens the appearance menu and applies a selected theme", async () => {
+    await renderApp();
+
+    fireEvent.click(screen.getByLabelText("Appearance options"));
+    const themeControl = screen.getByLabelText("Appearance options").closest("details");
+    if (!themeControl) throw new Error("Appearance control should be inside a details menu.");
+
+    fireEvent.click(within(themeControl).getByRole("button", { name: "Dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("finwatch.theme")).toBe("dark");
+  });
+
+  it("follows system theme changes until a fixed theme is selected", async () => {
+    const systemTheme = mockSystemTheme(true);
+    await renderApp();
+
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem("finwatch.theme")).toBe("system");
+
     systemTheme.setDark(false);
     expect(document.documentElement.dataset.theme).toBe("light");
 
-    cleanup();
-    render(<App />);
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(screen.getByRole("button", { name: "Open profile menu" }).getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const appearancePanel = screen.getByRole("region", { name: "Appearance" });
+    const themeOptions = within(appearancePanel).getByRole("group", { name: "Appearance theme" });
+    fireEvent.click(within(themeOptions).getByRole("button", { name: "Dark" }));
+
+    systemTheme.setDark(false);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("opens settings from the authenticated profile menu", async () => {
+    await renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Profile options" }))
+      .getByRole("button", { name: "Settings" }));
+
+    expect(screen.getByRole("heading", { name: "Settings", level: 1 })).toBeTruthy();
+  });
+
+  it("clears the authenticated session after the server confirms sign-out", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/v1/auth/me")) {
+        return new Response(JSON.stringify(sessionUser), { status: 200 });
+      }
+      if (String(input).includes("/api/v1/auth/csrf")) {
+        return new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}', { status: 200 });
+      }
+      if (String(input).includes("/api/v1/auth/logout")) {
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 404 });
+    });
+    await renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Profile options" }))
+      .getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/v1/auth/logout"))).toBe(true);
   });
 });

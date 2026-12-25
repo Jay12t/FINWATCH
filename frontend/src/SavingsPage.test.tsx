@@ -299,3 +299,46 @@ describe("savings goal details", () => {
     expect(screen.getByRole("button", { name: "All goals" })).toBeTruthy();
   });
 });
+
+describe("savings on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  });
+
+  it("moves money from the list without opening the goal, then shows the new state", async () => {
+    overview([goal, { ...goal, id: "goal-2", name: "Trip", currency: "USD" },
+      { ...emptyGoal, id: "goal-3", name: "Boat", status: "PAUSED" },
+      { ...reachedGoal, id: "goal-4", name: "Phone" }]);
+    handlers[`POST ${goals}/goal-1/withdrawals`] = () => json(goal, 201);
+    const { onOpenGoal } = show();
+
+    expect((await screen.findByRole("progressbar", { name: "Laptop progress" })).getAttribute("aria-valuenow")).toBe("25");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add money to Trip" }).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Boat/ })?.getAttribute("aria-label")).toBe("Open Boat");
+    expect(screen.queryByRole("button", { name: "Add money to Phone" })).toBeNull();
+    expect(screen.getByText("Target reached")).toBeTruthy();
+
+    const form = await openDialog("Withdraw from Laptop", "Withdraw from this goal");
+    fireEvent.change(form.getByLabelText("Amount (GHS)"), { target: { value: "20" } });
+    fireEvent.click(form.getByRole("button", { name: "Withdraw" }));
+    expect(await screen.findByText("Money withdrawn from Laptop.")).toBeTruthy();
+    expect(bodyOf(sent("POST", `${goals}/goal-1/withdrawals`)[0])).toMatchObject({ amount: "20", accountId: "account-1" });
+    await waitFor(() => expect(sent("GET", goals)).toHaveLength(2));
+    expect(onOpenGoal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open Laptop" }));
+    expect(onOpenGoal).toHaveBeenCalledWith("goal-1");
+  });
+
+  it("shows the goal's ring, round actions and history by day", async () => {
+    details(goal, [{ ...movement, occurredOn: localDate() }, { ...movement, transactionId: "movement-2", kind: "WITHDRAWAL", amount: "50" }]);
+    show("goal-1");
+    const actions = within(await screen.findByRole("group", { name: "Goal actions" }));
+    expect(actions.getAllByRole("button").map((button) => button.textContent)).toEqual(["Add money", "Withdraw", "Edit", "Pause"]);
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Cancel goal" }).disabled).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Today" })).getByText("+GHS 350.00000001")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "14 Mar 2026" })).getByText("−GHS 50.00")).toBeTruthy();
+    fireEvent.click(actions.getByRole("button", { name: "Add money" }));
+    expect(screen.getByRole("dialog", { name: "Add money to this goal" })).toBeTruthy();
+  });
+});

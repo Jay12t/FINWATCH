@@ -8,12 +8,15 @@ import {
 } from "../api/savingsApi";
 import { formatDate } from "../utils/dates";
 import { formatMoney, isZeroMoney } from "../utils/money";
+import { useIsPhone } from "../utils/useIsPhone";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
+import { PhoneGoalCard } from "./PhoneGoalCard";
 import { SavingsGoalDetails } from "./SavingsGoalDetails";
 import { SavingsGoalForm } from "./SavingsGoalForm";
+import { SavingsMoneyForm } from "./SavingsMoneyForm";
 import { SavingsProgressBar } from "./SavingsProgressBar";
 
 export const goalStatusLabels: Record<SavingsGoalStatus, string> = {
@@ -51,6 +54,9 @@ function SavingsOverviewPage({ onOpenGoal, onOpenAccounts }: Omit<SavingsPagePro
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [moving, setMoving] = useState<{ goal: SavingsGoal; direction: "contributions" | "withdrawals" } | null>(null);
+  const [notice, setNotice] = useState("");
+  const isPhone = useIsPhone();
 
   useEffect(() => {
     let current = true;
@@ -77,6 +83,7 @@ function SavingsOverviewPage({ onOpenGoal, onOpenAccounts }: Omit<SavingsPagePro
   }
   if (!data) return <Loading label="Loading your savings goals…" />;
 
+  const accountsFor = (goal: SavingsGoal) => data.accounts.filter((account) => account.currency === goal.currency);
   const { goals, totals } = data.overview;
   const canCreate = data.accounts.length > 0;
   const sections = [
@@ -86,15 +93,30 @@ function SavingsOverviewPage({ onOpenGoal, onOpenAccounts }: Omit<SavingsPagePro
   ].filter((section) => section.goals.length > 0);
 
   return (
-    <section className="accounts-page" aria-label="Savings goals">
+    <section className="accounts-page savings-page" aria-label="Savings goals">
       <div className="accounts-toolbar">
         <p className="accounts-description">Money in a goal is still yours. It moves out of the account and into the goal.</p>
         {canCreate && goals.length > 0 && (
-          <Button onClick={() => setCreating(true)}><Icon name="plus" size={17} /> New goal</Button>
+          <Button aria-label="New goal" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={17} /> {isPhone ? "New" : "New goal"}
+          </Button>
         )}
       </div>
 
-      {totals.length > 0 && (
+      {notice && <p className="accounts-message accounts-success" role="status">{notice}</p>}
+
+      {totals.length > 0 && isPhone ? totals.map((total) => (
+        <dl className="phone-balance phone-savings-total" key={total.currency}>
+          <div className="phone-balance-total">
+            <dt>Saved in goals</dt>
+            <dd>{formatMoney(total.savedAmount, total.currency)}</dd>
+          </div>
+          <div>
+            <dt>Still to save</dt>
+            <dd>{formatMoney(total.remainingAmount, total.currency)}</dd>
+          </div>
+        </dl>
+      )) : totals.length > 0 && (
         <div className="savings-totals">
           {totals.map((total) => (
             <dl className="savings-total surface-card" key={total.currency}>
@@ -136,13 +158,43 @@ function SavingsOverviewPage({ onOpenGoal, onOpenAccounts }: Omit<SavingsPagePro
         <section className="savings-section" key={section.title} aria-label={section.title}>
           <h3 className="savings-section-title">{section.title}</h3>
           <div className="account-grid">
-            {section.goals.map((goal) => (
+            {section.goals.map((goal) => isPhone ? (
+              <PhoneGoalCard
+                canMoveMoney={accountsFor(goal).length > 0}
+                goal={goal}
+                key={goal.id}
+                onMoveMoney={(direction) => {
+                  setNotice("");
+                  setMoving({ goal, direction });
+                }}
+                onOpen={() => onOpenGoal(goal.id)}
+              />
+            ) : (
               <GoalCard goal={goal} key={goal.id} onOpen={() => onOpenGoal(goal.id)} />
             ))}
           </div>
         </section>
       ))}
 
+      {moving && (
+        <SavingsMoneyForm
+          accounts={accountsFor(moving.goal)}
+          direction={moving.direction}
+          goal={moving.goal}
+          onClose={() => {
+            setMoving(null);
+            // A request that seemed to fail may still have been saved, so show the real state.
+            setAttempt(attempt + 1);
+          }}
+          onSaved={() => {
+            setNotice(moving.direction === "contributions"
+              ? `Money added to ${moving.goal.name}.`
+              : `Money withdrawn from ${moving.goal.name}.`);
+            setMoving(null);
+            setAttempt(attempt + 1);
+          }}
+        />
+      )}
       {creating && (
         <SavingsGoalForm
           accounts={data.accounts}

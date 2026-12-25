@@ -10,6 +10,8 @@ import {
 } from "../api/savingsApi";
 import { formatDate } from "../utils/dates";
 import { formatMoney, isZeroMoney } from "../utils/money";
+import { dayName, groupByDay } from "../utils/days";
+import { useIsPhone } from "../utils/useIsPhone";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
@@ -17,6 +19,7 @@ import { SavingsGoalForm } from "./SavingsGoalForm";
 import { SavingsMoneyForm } from "./SavingsMoneyForm";
 import { canFundGoals, goalStatusLabels, timeLeft } from "./SavingsPage";
 import { SavingsProgressBar } from "./SavingsProgressBar";
+import { SavingsRing } from "./SavingsRing";
 
 const pageSize = 25;
 
@@ -39,6 +42,7 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
   const [refreshCount, setRefreshCount] = useState(0);
   const [form, setForm] = useState<"contributions" | "withdrawals" | "edit" | null>(null);
   const [busy, setBusy] = useState(false);
+  const isPhone = useIsPhone();
 
   const refresh = () => setRefreshCount((count) => count + 1);
 
@@ -110,6 +114,20 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
     setForm(next);
   }
 
+  // The round buttons on phones. Rarer choices stay as ordinary buttons under the figures.
+  const noAccount = accounts.length === 0;
+  const phoneActions = [
+    { label: "Add money", icon: "plus" as const, shown: goal.status === "ACTIVE", disabled: noAccount,
+      onClick: () => showForm("contributions") },
+    { label: "Withdraw", icon: "arrow-up" as const, shown: goal.status !== "CANCELLED" && !empty, disabled: noAccount,
+      onClick: () => showForm("withdrawals") },
+    { label: "Edit", icon: "pencil" as const, shown: open, disabled: false, onClick: () => showForm("edit") },
+    { label: "Pause", icon: "pause" as const, shown: goal.status === "ACTIVE", disabled: false,
+      onClick: () => void changeStatus("PAUSED", "Goal paused.") },
+    { label: "Resume", icon: "play" as const, shown: goal.status === "PAUSED", disabled: false,
+      onClick: () => void changeStatus("ACTIVE", "Goal resumed.") },
+  ].filter((action) => action.shown);
+
   function saved(message: string) {
     setForm(null);
     setPage(0);
@@ -123,7 +141,7 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
   }
 
   return (
-    <section className="accounts-page" aria-label="Savings goal">
+    <section className="accounts-page savings-goal-page" aria-label="Savings goal">
       {back}
       {loadError && <p className="accounts-message accounts-error" role="alert">{loadError}</p>}
       {actionError && <p className="accounts-message accounts-error" role="alert">{actionError}</p>}
@@ -140,9 +158,30 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
           </span>
         </div>
 
-        <p className="account-balance-label">SAVED</p>
-        <p className="account-balance">{money(goal.savedAmount)}</p>
-        <SavingsProgressBar goal={goal} />
+        {isPhone ? (
+          <SavingsRing goal={goal}>
+            <strong>{goal.percentComplete}%</strong>
+            <span>{money(goal.savedAmount)}</span>
+            <small>of {money(goal.targetAmount)}</small>
+          </SavingsRing>
+        ) : (
+          <>
+            <p className="account-balance-label">SAVED</p>
+            <p className="account-balance">{money(goal.savedAmount)}</p>
+            <SavingsProgressBar goal={goal} />
+          </>
+        )}
+
+        {isPhone && phoneActions.length > 0 && (
+          <div aria-label="Goal actions" className="phone-actions" role="group">
+            {phoneActions.map((action) => (
+              <button disabled={busy || action.disabled} key={action.label} onClick={action.onClick} type="button">
+                <span><Icon name={action.icon} size={21} /></span>
+                {action.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <dl className="savings-facts">
           <Fact label="Target" value={money(goal.targetAmount)} />
@@ -170,7 +209,7 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
               Mark complete
             </Button>
           )}
-          {goal.status === "ACTIVE" && (
+          {!isPhone && goal.status === "ACTIVE" && (
             <Button
               disabled={busy || accounts.length === 0}
               onClick={() => showForm("contributions")}
@@ -179,16 +218,16 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
               Add money
             </Button>
           )}
-          {goal.status !== "CANCELLED" && !empty && (
+          {!isPhone && goal.status !== "CANCELLED" && !empty && (
             <Button disabled={busy || accounts.length === 0} onClick={() => showForm("withdrawals")} variant="secondary">
               Withdraw
             </Button>
           )}
-          {open && <Button disabled={busy} onClick={() => showForm("edit")} variant="secondary">Edit</Button>}
-          {goal.status === "ACTIVE" && (
+          {!isPhone && open && <Button disabled={busy} onClick={() => showForm("edit")} variant="secondary">Edit</Button>}
+          {!isPhone && goal.status === "ACTIVE" && (
             <Button disabled={busy} onClick={() => void changeStatus("PAUSED", "Goal paused.")} variant="quiet">Pause</Button>
           )}
-          {goal.status === "PAUSED" && (
+          {!isPhone && goal.status === "PAUSED" && (
             <Button disabled={busy} onClick={() => void changeStatus("ACTIVE", "Goal resumed.")} variant="secondary">Resume</Button>
           )}
           {goal.status === "COMPLETED" && (
@@ -205,6 +244,33 @@ export function SavingsGoalDetails({ goalId, onBack }: { goalId: string; onBack:
         <h3 className="savings-section-title">Contribution history</h3>
         {movements.items.length === 0 ? (
           <p className="accounts-message">No money has been added yet.</p>
+        ) : isPhone ? (
+          <div className="phone-days">
+            {groupByDay(movements.items).map((day) => (
+              <section aria-label={dayName(day.date)} key={day.date}>
+                <h3>{dayName(day.date)}</h3>
+                <ul className="surface-card">
+                  {day.items.map((movement) => {
+                    const added = movement.kind === "CONTRIBUTION";
+                    return (
+                      <li className="phone-record" key={movement.transactionId}>
+                        <span aria-hidden="true" className={`transaction-icon${added ? " transaction-in" : ""}`}>
+                          <Icon name={added ? "arrow-down" : "arrow-up"} size={17} />
+                        </span>
+                        <span className="phone-record-text">
+                          <strong>{added ? "Added" : "Withdrawn"}</strong>
+                          <span>{added ? "from" : "to"} {movement.accountName}</span>
+                        </span>
+                        <span className={`phone-record-amount${added ? " transaction-in" : ""}`}>
+                          {added ? "+" : "−"}{formatMoney(movement.amount, movement.currency)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
         ) : (
           <ul className="transaction-list surface-card" aria-label="Money added and withdrawn">
             {movements.items.map((movement) => {

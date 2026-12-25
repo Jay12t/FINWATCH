@@ -4,6 +4,7 @@ import { moveSavings, type SavingsGoal } from "../api/savingsApi";
 import { newIdempotencyKey } from "../api/transactionApi";
 import { localDate } from "../utils/dates";
 import { formatMoney, validTransactionAmount } from "../utils/money";
+import { useIsPhone } from "../utils/useIsPhone";
 import { FormDialog } from "./FormDialog";
 import { TextField } from "./TextField";
 
@@ -26,6 +27,7 @@ export function SavingsMoneyForm({ accounts, direction, goal, onClose, onSaved }
   );
   const [amount, setAmount] = useState("");
   const [occurredOn, setOccurredOn] = useState(localDate);
+  const isPhone = useIsPhone();
   const adding = direction === "contributions";
 
   function validate(): string | null {
@@ -35,6 +37,20 @@ export function SavingsMoneyForm({ accounts, direction, goal, onClose, onSaved }
     }
     return !occurredOn || occurredOn > localDate() ? "Choose a date that is not in the future." : null;
   }
+
+  const amountField = (
+    <TextField
+      autoComplete="off"
+      autoFocus
+      id="savings-amount"
+      inputMode="decimal"
+      label={`Amount (${goal.currency})`}
+      onChange={(event) => setAmount(event.target.value)}
+      placeholder="0.00"
+      required
+      value={amount}
+    />
+  );
 
   return (
     <FormDialog
@@ -50,6 +66,7 @@ export function SavingsMoneyForm({ accounts, direction, goal, onClose, onSaved }
       title={adding ? "Add money to this goal" : "Withdraw from this goal"}
       validate={validate}
     >
+      {isPhone && <div className="transfer-amount-field transaction-form-wide">{amountField}</div>}
       <div className="form-field transaction-form-wide">
         <label className="field-label" htmlFor="savings-account">{adding ? "From account" : "To account"}</label>
         <select
@@ -65,17 +82,7 @@ export function SavingsMoneyForm({ accounts, direction, goal, onClose, onSaved }
           ))}
         </select>
       </div>
-      <TextField
-        autoComplete="off"
-        autoFocus
-        id="savings-amount"
-        inputMode="decimal"
-        label={`Amount (${goal.currency})`}
-        onChange={(event) => setAmount(event.target.value)}
-        placeholder="0.00"
-        required
-        value={amount}
-      />
+      {!isPhone && amountField}
       <TextField
         id="savings-date"
         label="Date"

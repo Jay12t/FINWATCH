@@ -200,6 +200,37 @@ describe("monthly reports", () => {
     expect(await screen.findByText("No tracked accounts")).toBeTruthy();
   });
 
+  it("on a phone steps through months and tells the same exact story", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<ReportsPage onOpenAccounts={vi.fn()} />);
+    await screen.findByText(/not finished/);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next month" }).disabled).toBe(true);
+    expect(stat("Net cash flow so far")).toContain("Income less expenses");
+    expect(stat("Income")).toBe("IncomeGHS 0.00100% less than all of Mar");
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+
+    expect(await screen.findByText("You kept 75% of your income")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>("Month").value).toBe("2026-03");
+    expect(stat("Income")).toBe("IncomeGHS 2,000.0025% more than Feb");
+    expect(stat("Expenses")).toBe("ExpensesGHS 500.1029% less than Feb");
+    expect(stat("Added to savings")).toBe("Added to savingsGHS 150.00");
+    const items = (region: string) => within(within(screen.getByRole("region", { name: region })).getAllByRole("list")[0])
+      .getAllByRole("listitem").map((item) => item.textContent);
+    expect(items("Spending by category")).toEqual([
+      "FoodGHS 300.1060% of expenses · GHS 100.10 less than Feb",
+      "No categoryGHS 200.0040% of expenses · GHS 200.00 more than Feb",
+      "RentGHS 0.00GHS 299.80 less than Feb",
+    ]);
+    expect(items("Account balances")).toEqual([
+      "Main bankStarted at GHS 1,234,567,890,123,456.12345677GHS 1,234,567,890,123,456.12345678+GHS 0.00000001",
+      "New walletNew this monthGHS 50.00",
+    ]);
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2024-05" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous month" }).disabled).toBe(true);
+  });
+
   it("works out months across years", () => {
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(monthRange("2024-02")).toEqual({ from: "2024-02-01", to: "2024-02-29" });

@@ -24,6 +24,9 @@ type IconName =
   | "home"
   | "menu"
   | "more"
+  | "pause"
+  | "pencil"
+  | "play"
   | "plus"
   | "search"
   | "shield"
@@ -60,6 +63,9 @@ const paths: Record<IconName, ReactNode> = {
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v12h14V9M9 21v-7h6v7" /></>,
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
   more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
+  pause: <><path d="M8 5v14M16 5v14" /></>,
+  pencil: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></>,
+  play: <path d="m7 4 13 8-13 8V4Z" />,
   plus: <><path d="M12 5v14M5 12h14" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
   shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,

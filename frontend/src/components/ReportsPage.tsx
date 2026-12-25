@@ -5,12 +5,15 @@ import { localDate } from "../utils/dates";
 import { formatMoney, isZeroMoney, subtractMoney } from "../utils/money";
 import { monthName, monthRange, shiftMonth } from "../utils/periods";
 import { keptPercent, monthlyReport, reportRows, type ReportLine } from "../utils/report";
+import { useIsPhone } from "../utils/useIsPhone";
 import { useLoaded } from "../utils/useLoaded";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { IncomeExpenseChart } from "./IncomeExpenseChart";
 import { Loading } from "./Loading";
+import { PhoneMonthPicker } from "./PhoneMonthPicker";
+import { PhoneReport } from "./PhoneReport";
 
 const selectableMonths = 24;
 const trendMonths = 12;
@@ -19,6 +22,7 @@ export function ReportsPage({ onOpenAccounts }: { onOpenAccounts: () => void }) 
   const thisMonth = localDate().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const [currency, setCurrency] = useState("");
+  const isPhone = useIsPhone();
   const { data, error, retry } = useLoaded(month, async () => {
     const [current, previous, trend] = await Promise.all([
       getDashboard(monthRange(month)),
@@ -48,52 +52,90 @@ export function ReportsPage({ onOpenAccounts }: { onOpenAccounts: () => void }) 
   const trend = data && inCurrency(data.trend);
   const unfinished = month === thisMonth;
   const before = monthName(shiftMonth(month, -1));
+  const months = Array.from({ length: selectableMonths }, (_, index) => shiftMonth(thisMonth, -index));
+
+  const description = (
+    <p className="accounts-description">
+      {unfinished && `This month is not finished, so it is compared with all of ${before}. `}
+      Transfers between your accounts and savings moves are not income or expenses.
+      {data && data.current.excludedAccounts > 0 && " Accounts you exclude from tracking are left out."}
+    </p>
+  );
+  const actions = report && (
+    <div className="report-actions">
+      <Button
+        onClick={() => downloadCsv(
+          `finwatch-report-${month}-${report.currency}.csv`,
+          reportRows(report, monthName(month), unfinished),
+        )}
+        type="button"
+        variant="secondary"
+      >
+        <Icon name="download" size={16} /> Download
+      </Button>
+      <Button onClick={() => window.print()} type="button" variant="secondary">Print</Button>
+    </div>
+  );
+  const lastTwelveMonths = (
+    <section aria-label="Last 12 months" className="overview-panel surface-card">
+      <div className="overview-panel-heading"><h2>Last 12 months</h2></div>
+      {trend && (!isZeroMoney(trend.income) || !isZeroMoney(trend.expenses))
+        ? <IncomeExpenseChart key={`${month}:${trend.currency}`} summary={trend} />
+        : <p className="overview-empty">No income or expenses in these 12 months.</p>}
+    </section>
+  );
 
   return (
     <section className="accounts-page report" aria-label="Monthly report">
-      <div className="overview-filters report-controls">
-        <div className="form-field">
-          <label className="field-label" htmlFor="report-month">Month</label>
-          <select
-            className="select-control"
-            id="report-month"
-            onChange={(event) => setMonth(event.target.value)}
-            value={month}
-          >
-            {Array.from({ length: selectableMonths }, (_, index) => shiftMonth(thisMonth, -index)).map((option) => (
-              <option key={option} value={option}>{monthName(option)}</option>
-            ))}
-          </select>
+      {isPhone ? (
+        <div className="phone-report-controls report-controls">
+          <PhoneMonthPicker month={month} months={months} onChange={setMonth} />
+          {summary && currencies.length > 1 && (
+            <div aria-label="Currency" className="phone-chips" role="group">
+              {currencies.map((item) => (
+                <button
+                  aria-pressed={item.currency === summary.currency}
+                  key={item.currency}
+                  onClick={() => setCurrency(item.currency)}
+                  type="button"
+                >
+                  {item.currency}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {summary && currencies.length > 1 && (
+      ) : (
+        <div className="overview-filters report-controls">
           <div className="form-field">
-            <label className="field-label" htmlFor="report-currency">Currency</label>
+            <label className="field-label" htmlFor="report-month">Month</label>
             <select
               className="select-control"
-              id="report-currency"
-              onChange={(event) => setCurrency(event.target.value)}
-              value={summary.currency}
+              id="report-month"
+              onChange={(event) => setMonth(event.target.value)}
+              value={month}
             >
-              {currencies.map((item) => <option key={item.currency}>{item.currency}</option>)}
+              {months.map((option) => (
+                <option key={option} value={option}>{monthName(option)}</option>
+              ))}
             </select>
           </div>
-        )}
-        {report && (
-          <div className="report-actions">
-            <Button
-              onClick={() => downloadCsv(
-                `finwatch-report-${month}-${report.currency}.csv`,
-                reportRows(report, monthName(month), unfinished),
-              )}
-              type="button"
-              variant="secondary"
-            >
-              <Icon name="download" size={16} /> Download
-            </Button>
-            <Button onClick={() => window.print()} type="button" variant="secondary">Print</Button>
-          </div>
-        )}
-      </div>
+          {summary && currencies.length > 1 && (
+            <div className="form-field">
+              <label className="field-label" htmlFor="report-currency">Currency</label>
+              <select
+                className="select-control"
+                id="report-currency"
+                onChange={(event) => setCurrency(event.target.value)}
+                value={summary.currency}
+              >
+                {currencies.map((item) => <option key={item.currency}>{item.currency}</option>)}
+              </select>
+            </div>
+          )}
+          {actions}
+        </div>
+      )}
 
       {error && (
         <div className="accounts-load-error" role="alert">
@@ -112,15 +154,22 @@ export function ReportsPage({ onOpenAccounts }: { onOpenAccounts: () => void }) 
         </EmptyState>
       )}
 
-      {data && report && (
+      {data && report && (isPhone ? (
+        <>
+          <PhoneReport
+            before={monthName(shiftMonth(month, -1), "short").split(" ")[0]}
+            report={report}
+            trend={lastTwelveMonths}
+            unfinished={unfinished}
+          />
+          {description}
+          <div className="report-controls">{actions}</div>
+        </>
+      ) : (
         <>
           <div>
             <h2 className="accounts-heading">{monthName(month)}</h2>
-            <p className="accounts-description">
-              {unfinished && `This month is not finished, so it is compared with all of ${before}. `}
-              Transfers between your accounts and savings moves are not income or expenses.
-              {data.current.excludedAccounts > 0 && " Accounts you exclude from tracking are left out."}
-            </p>
+            {description}
           </div>
 
           <dl className="overview-stats">
@@ -138,12 +187,7 @@ export function ReportsPage({ onOpenAccounts }: { onOpenAccounts: () => void }) 
             />
           </dl>
 
-          <section aria-label="Last 12 months" className="overview-panel surface-card">
-            <div className="overview-panel-heading"><h2>Last 12 months</h2></div>
-            {trend && (!isZeroMoney(trend.income) || !isZeroMoney(trend.expenses))
-              ? <IncomeExpenseChart key={`${month}:${trend.currency}`} summary={trend} />
-              : <p className="overview-empty">No income or expenses in these 12 months.</p>}
-          </section>
+          {lastTwelveMonths}
 
           <ReportTable
             currency={report.currency}
@@ -162,7 +206,7 @@ export function ReportsPage({ onOpenAccounts }: { onOpenAccounts: () => void }) 
             title="Account balances"
           />
         </>
-      )}
+      ))}
     </section>
   );
 }

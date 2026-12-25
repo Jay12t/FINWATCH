@@ -8,6 +8,8 @@ const sessionUser = {
   email: "person@example.test",
   displayName: "Test User",
   role: "USER",
+  countryCode: "GH",
+  defaultCurrency: "GHS",
 };
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -56,6 +58,15 @@ beforeEach(() => {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
+    }
+    if (String(input).includes("/api/v1/dashboard")) {
+      return new Response(JSON.stringify({
+        from: "2026-01-01", to: null, totalAccounts: 0, activeAccounts: 0, excludedAccounts: 0, activeGoals: 0,
+        currencies: [], goals: [],
+      }), { status: 200 });
+    }
+    if (String(input).includes("/api/v1/transactions")) {
+      return new Response(JSON.stringify({ items: [], page: 0, size: 6, totalItems: 0 }), { status: 200 });
     }
     return new Response(null, { status: 404 });
   });
@@ -130,7 +141,7 @@ describe("FINWATCH application shell", () => {
     await renderApp();
 
     expect(screen.getByRole("heading", { name: "Overview", level: 1 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Your overview is being prepared" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Start with your first account" })).toBeTruthy();
     expect(screen.queryByText("Akosua Mensah")).toBeNull();
     expect(screen.queryByText(/GH₵\s?24,680\.50/)).toBeNull();
     expect(screen.queryByText("Shoprite Accra Mall")).toBeNull();

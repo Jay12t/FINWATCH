@@ -38,6 +38,10 @@ finwatch:
       enabled: ${FINWATCH_EMAIL_SMTP_ENABLED:false}
       tls-mode: ${SMTP_TLS_MODE:STARTTLS}
     from: ${FINWATCH_EMAIL_FROM:noreply@finwatch.local}
+    links:
+      instagram: ${FINWATCH_INSTAGRAM_URL:}
+      telegram: ${FINWATCH_TELEGRAM_URL:}
+      contact: ${FINWATCH_CONTACT_EMAIL:}
 
 management:
   endpoints:

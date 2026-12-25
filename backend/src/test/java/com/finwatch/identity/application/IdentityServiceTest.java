@@ -1,5 +1,6 @@
 package com.finwatch.identity.application;
 
+import com.finwatch.country.application.CountryService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,14 +29,18 @@ class IdentityServiceTest {
     private EmailDelivery emailDelivery;
     private IdentityService service;
 
+    private CountryService countries;
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
         repository = mock(JdbcIdentityRepository.class);
         emailDelivery = mock(EmailDelivery.class);
+        countries = mock(CountryService.class);
+        when(countries.requireSelectable("gh")).thenReturn("GH");
         ObjectProvider<EmailDelivery> emailProvider = mock(ObjectProvider.class);
         when(emailProvider.getIfAvailable()).thenReturn(emailDelivery);
-        service = new IdentityService(repository, new BCryptPasswordEncoder(4), emailProvider);
+        service = new IdentityService(repository, new BCryptPasswordEncoder(4), emailProvider, countries);
     }
 
     @Test
@@ -49,6 +54,7 @@ class IdentityServiceTest {
                 LocalDate.of(1990, 1, 1),
                 true,
                 true,
+                "gh",
                 "terms-v1",
                 "privacy-v1");
 
@@ -59,6 +65,7 @@ class IdentityServiceTest {
                 eq("Person"),
                 userCaptor.capture(),
                 eq(LocalDate.of(1990, 1, 1)),
+                eq("GH"),
                 eq("terms-v1"),
                 eq("privacy-v1"));
         assertThat(userCaptor.getValue()).isNotEqualTo("a-long-test-password");
@@ -88,11 +95,12 @@ class IdentityServiceTest {
                 LocalDate.of(1990, 1, 1),
                 true,
                 true,
+                "gh",
                 "terms-v1",
                 "privacy-v1");
 
         verify(repository, never()).createUser(
-                any(UUID.class), anyString(), anyString(), anyString(), any(), anyString(), anyString());
+                any(UUID.class), anyString(), anyString(), anyString(), any(), any(), anyString(), anyString());
         verify(emailDelivery, never()).sendVerification(anyString(), anyString());
     }
 
@@ -105,6 +113,7 @@ class IdentityServiceTest {
                 LocalDate.now().minusYears(17),
                 true,
                 true,
+                "gh",
                 "terms-v1",
                 "privacy-v1"))
                 .hasMessageContaining("You must be at least 18");
@@ -115,12 +124,13 @@ class IdentityServiceTest {
                 LocalDate.of(1990, 1, 1),
                 false,
                 true,
+                "gh",
                 "terms-v1",
                 "privacy-v1"))
                 .hasMessageContaining("Accept the Terms of Service");
 
         verify(repository, never()).createUser(
-                any(UUID.class), anyString(), anyString(), anyString(), any(), anyString(), anyString());
+                any(UUID.class), anyString(), anyString(), anyString(), any(), any(), anyString(), anyString());
         verify(emailDelivery, never()).sendVerification(anyString(), anyString());
     }
 

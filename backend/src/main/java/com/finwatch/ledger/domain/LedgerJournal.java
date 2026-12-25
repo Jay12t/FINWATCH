@@ -10,6 +10,21 @@ public record LedgerJournal(List<LedgerEntry> entries) {
         entries = List.copyOf(entries);
     }
 
+    /** One amount moved between two accounts: debits the first and credits the second. */
+    public static LedgerJournal transfer(LedgerAccount debited, LedgerAccount credited, BigDecimal amount) {
+        return new LedgerJournal(List.of(
+                new LedgerEntry(debited.id(), EntrySide.DEBIT, amount, debited.currency()),
+                new LedgerEntry(credited.id(), EntrySide.CREDIT, amount, credited.currency())));
+    }
+
+    /** The same entries with every side swapped, which cancels this journal's effect. */
+    public LedgerJournal reversed() {
+        return new LedgerJournal(entries.stream()
+                .map(entry -> new LedgerEntry(
+                        entry.ledgerAccountId(), entry.side().opposite(), entry.amount(), entry.currency()))
+                .toList());
+    }
+
     public String validateForPosting() {
         if (entries.size() < 2) {
             throw new IllegalArgumentException("A posted journal requires at least two entries");

@@ -3,6 +3,8 @@ package com.finwatch;
 import com.finwatch.account.application.FinancialAccountRepository;
 import com.finwatch.account.application.FinancialAccountLedgerProvisioner;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
+import com.finwatch.ledger.application.TransactionCategoryRepository;
+import com.finwatch.ledger.application.TransactionRepository;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,10 +15,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.http.MediaType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,6 +46,24 @@ class FoundationSecurityIntegrationTest {
 
     @MockBean
     private FinancialAccountLedgerProvisioner financialAccountLedgerProvisioner;
+
+    @MockBean
+    private TransactionRepository transactionRepository;
+
+    @MockBean
+    private TransactionCategoryRepository transactionCategoryRepository;
+
+    @MockBean
+    private com.finwatch.savings.application.SavingsGoalRepository savingsGoalRepository;
+
+    @MockBean
+    private com.finwatch.dashboard.application.DashboardRepository dashboardRepository;
+
+    @MockBean
+    private com.finwatch.identity.infrastructure.JdbcAccountEraser accountEraser;
+
+    @MockBean
+    private com.finwatch.country.application.CountryRepository countryRepository;
 
     @Autowired
     private MockMvc mockMvc;
@@ -81,11 +103,56 @@ class FoundationSecurityIntegrationTest {
             mockMvc.perform(options("/api/v1/auth/register")
                             .header("Origin", origin)
                             .header("Access-Control-Request-Method", "POST")
-                            .header("Access-Control-Request-Headers", "content-type,x-xsrf-token"))
+                            .header("Access-Control-Request-Headers", "content-type,x-xsrf-token,idempotency-key"))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Access-Control-Allow-Origin", origin))
                     .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
         }
+    }
+
+    @Test
+    void registrationRequiresAPasswordOfAtLeastTwelveCharacters() throws Exception {
+        assertThat(registrationStatus("elevenchars")).isEqualTo(400);
+        // Twelve characters pass validation and reach email delivery, which is disabled in this test.
+        assertThat(registrationStatus("twelve-chars")).isEqualTo(503);
+    }
+
+    @Test
+    void registrationRequiresACountryFromTheRegistry() throws Exception {
+        assertThat(registrationStatus("twelve-chars", null)).isEqualTo(400);
+        assertThat(registrationStatus("twelve-chars", "")).isEqualTo(400);
+        assertThat(registrationStatus("twelve-chars", "ZZ")).isEqualTo(400);
+        assertThat(registrationStatus("twelve-chars", "GHA")).isEqualTo(400);
+    }
+
+    @Test
+    void theCountryListIsPublicButACountrysServicesAreNot() throws Exception {
+        mockMvc.perform(get("/api/v1/countries")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/countries/GH")).andExpect(status().isUnauthorized());
+    }
+
+    private int registrationStatus(String password) throws Exception {
+        org.mockito.Mockito.when(countryRepository.isSelectable("GH")).thenReturn(true);
+        return registrationStatus(password, "GH");
+    }
+
+    private int registrationStatus(String password, String countryCode) throws Exception {
+        var csrf = mockMvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse();
+        JsonNode csrfToken = objectMapper.readTree(csrf.getContentAsString());
+        String body = objectMapper.writeValueAsString(objectMapper.createObjectNode()
+                .put("displayName", "Test Person")
+                .put("email", "person@example.test")
+                .put("password", password)
+                .put("dateOfBirth", "1990-01-01")
+                .put("termsAccepted", true)
+                .put("privacyAccepted", true)
+                .put("countryCode", countryCode));
+        return mockMvc.perform(post("/api/v1/auth/register")
+                        .cookie(csrf.getCookie("XSRF-TOKEN"))
+                        .header(csrfToken.path("headerName").asText(), csrfToken.path("token").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andReturn().getResponse().getStatus();
     }
 
     @Test

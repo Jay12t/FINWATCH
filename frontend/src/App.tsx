@@ -9,9 +9,13 @@ import { EmptyState } from "./components/EmptyState";
 import { Icon } from "./components/Icon";
 import { LandingPage } from "./components/LandingPage";
 import { OnboardingPage } from "./components/OnboardingPage";
+import { OverviewPage } from "./components/OverviewPage";
 import { PageHeader } from "./components/PageHeader";
 import { PolicyPage } from "./components/PolicyPage";
-import { ThemeOptions, type ThemePreference } from "./components/ThemeControl";
+import { SavingsPage } from "./components/SavingsPage";
+import { SettingsPage } from "./components/SettingsPage";
+import { TransactionsPage } from "./components/TransactionsPage";
+import { type ThemePreference } from "./components/ThemeControl";
 import { type AppSection } from "./components/Sidebar";
 import "./styles.css";
 
@@ -42,8 +46,8 @@ const sectionContent: Record<AppSection, {
 }> = {
   Overview: {
     description: "A private view of the accounts you choose to track.",
-    emptyTitle: "Your overview is being prepared",
-    emptyDescription: "Your account summary will appear here when the required financial data is available. No sample balances or transactions are shown.",
+    emptyTitle: "",
+    emptyDescription: "",
   },
   Accounts: {
     description: "Manage the accounts you track in FINWATCH.",
@@ -51,14 +55,14 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "",
   },
   Transactions: {
-    description: "Review financial activity recorded in your ledger.",
-    emptyTitle: "Transaction features are not available yet",
-    emptyDescription: "The ledger foundation is in place, but transaction workflows and endpoints are not implemented. No sample transactions are shown.",
+    description: "Record income and expenses, and review your history.",
+    emptyTitle: "",
+    emptyDescription: "",
   },
   Savings: {
     description: "Keep your savings plans and progress in view.",
-    emptyTitle: "Savings goals are not available yet",
-    emptyDescription: "Savings goal tracking has not been implemented. FINWATCH will not show invented goals or balances.",
+    emptyTitle: "",
+    emptyDescription: "",
   },
   Investments: {
     description: "Review investment accounts you choose to track manually.",
@@ -76,7 +80,7 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "FINWATCH will only show insights based on available records. No sample patterns or generated advice are shown.",
   },
   Settings: {
-    description: "Choose how FINWATCH looks and behaves.",
+    description: "Your profile, preferences and account.",
     emptyTitle: "",
     emptyDescription: "",
   },
@@ -99,33 +103,6 @@ function sectionForPath(path: string): AppSection {
 
 function pathForSection(section: AppSection): string {
   return sectionPaths[section];
-}
-
-function SettingsPage({
-  theme,
-  onThemeChange,
-}: {
-  theme: ThemePreference;
-  onThemeChange: (theme: ThemePreference) => void;
-}) {
-  return (
-    <div className="settings-layout">
-      <section className="settings-panel surface-card" aria-labelledby="appearance-heading">
-        <div className="settings-panel-heading">
-          <div className="settings-icon"><Icon name="sun" size={20} /></div>
-          <div>
-            <h2 id="appearance-heading">Appearance</h2>
-            <p>Choose a theme for this device.</p>
-          </div>
-        </div>
-        <ThemeOptions value={theme} onChange={onThemeChange} />
-      </section>
-      <section className="settings-panel surface-card settings-unavailable" aria-labelledby="more-settings-heading">
-        <h2 id="more-settings-heading">More settings</h2>
-        <p>Profile, security and notification preferences will be available in a later stage.</p>
-      </section>
-    </div>
-  );
 }
 
 function SessionLoading() {
@@ -161,6 +138,7 @@ export function App() {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
+  const [notice, setNotice] = useState("");
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -169,6 +147,8 @@ export function App() {
     else window.history.pushState(null, "", nextPath);
     setPath(currentPath());
   }, []);
+
+  const refreshUser = useCallback(async () => setUser(await getCurrentUser()), []);
 
   const checkSession = useCallback(async () => {
     setSessionLoading(true);
@@ -203,6 +183,8 @@ export function App() {
     const pathname = path.split("?")[0];
     if (!user && !authPaths[pathname] && !policyPaths.has(pathname) && pathname !== "/") {
       navigate("/login", true);
+    } else if (user && !user.countryCode && pathname !== "/onboarding") {
+      navigate("/onboarding", true);
     } else if (user && ["login", "register", "recovery"].includes(authPaths[pathname] ?? "")) {
       navigate("/", true);
     }
@@ -249,7 +231,7 @@ export function App() {
     if (pathname === "/") {
       return (
         <LandingPage
-          sessionNotice={sessionError}
+          sessionNotice={sessionError || notice}
           theme={theme}
           onNavigate={(nextPath) => navigate(nextPath)}
           onThemeChange={setTheme}
@@ -264,23 +246,18 @@ export function App() {
         token={new URLSearchParams(path.split("?")[1] ?? "").get("token") ?? ""}
         email={new URLSearchParams(path.split("?")[1] ?? "").get("email") ?? ""}
         theme={theme}
-        sessionNotice={sessionError}
+        sessionNotice={sessionError || notice}
         onNavigate={(nextPath) => navigate(nextPath)}
         onThemeChange={setTheme}
         onSignedIn={(currentUser) => {
           setUser(currentUser);
+          setNotice("");
           navigate("/onboarding", true);
         }}
       />
     );
   }
 
-  if (pathname === "/onboarding") {
-    return <OnboardingPage onDone={() => navigate("/", true)} />;
-  }
-
-  const section = sectionForPath(path);
-  const page = sectionContent[section];
 
   async function signOut() {
     setSignOutPending(true);
@@ -296,6 +273,24 @@ export function App() {
     }
   }
 
+  // Users who registered before a country was required must choose one before anything else.
+  if (pathname === "/onboarding" || !user.countryCode) {
+    return (
+      <OnboardingPage
+        countryCode={user.countryCode}
+        signOutError={signOutError}
+        signOutPending={signOutPending}
+        onCountrySaved={refreshUser}
+        onDone={() => navigate("/", true)}
+        onSignOut={() => void signOut()}
+      />
+    );
+  }
+
+  const section = sectionForPath(path);
+  const page = sectionContent[section];
+  const accountParameter = new URLSearchParams(path.split("?")[1] ?? "").get("account") ?? "";
+
   return (
     <AppShell
       activeSection={section}
@@ -309,10 +304,48 @@ export function App() {
       onThemeChange={setTheme}
     >
       <PageHeader title={section} description={page.description} />
-      {section === "Settings" ? (
-        <SettingsPage theme={theme} onThemeChange={setTheme} />
+      {section === "Overview" ? (
+        <OverviewPage
+          holderName={user.displayName}
+          onOpenAccount={(id) => navigate(`${pathForSection("Accounts")}?account=${encodeURIComponent(id)}`)}
+          onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+          onOpenSavings={() => navigate(pathForSection("Savings"))}
+          onOpenTransactions={() => navigate(pathForSection("Transactions"))}
+        />
+      ) : section === "Settings" ? (
+        <SettingsPage
+          theme={theme}
+          user={user}
+          onAccountDeleted={() => {
+            setUser(null);
+            setNotice("Your FINWATCH account and all its data have been deleted.");
+            navigate("/login", true);
+          }}
+          onCountrySaved={refreshUser}
+          onThemeChange={setTheme}
+        />
       ) : section === "Accounts" ? (
-        <AccountsPage />
+        <AccountsPage
+          defaultCurrency={user.defaultCurrency ?? ""}
+          holderName={user.displayName}
+          initialAccountId={accountParameter}
+          onOpenTransactions={(id) =>
+            navigate(`${pathForSection("Transactions")}?account=${encodeURIComponent(id)}`)}
+        />
+      ) : section === "Transactions" ? (
+        <TransactionsPage
+          initialAccountId={accountParameter}
+          key={accountParameter}
+          onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+        />
+      ) : section === "Savings" ? (
+        <SavingsPage
+          goalId={new URLSearchParams(path.split("?")[1] ?? "").get("goal") ?? ""}
+          onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+          onOpenGoal={(goalId) => navigate(goalId
+            ? `${pathForSection("Savings")}?goal=${encodeURIComponent(goalId)}`
+            : pathForSection("Savings"))}
+        />
       ) : (
         <EmptyState
           title={page.emptyTitle}

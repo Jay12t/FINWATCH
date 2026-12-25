@@ -27,7 +27,7 @@ public class OnboardingController {
 
     @GetMapping
     public OnboardingStatus status(Authentication authentication) {
-        return onboardingService.status(userId(authentication));
+        return onboardingService.status(principal(authentication).userId());
     }
 
     @PutMapping("/profile")
@@ -35,15 +35,16 @@ public class OnboardingController {
     public void completeProfile(
             Authentication authentication,
             @Valid @RequestBody ProfileRequest request) {
-        onboardingService.completeProfile(userId(authentication), request.countryCode());
+        FinwatchUserPrincipal principal = principal(authentication);
+        onboardingService.completeProfile(principal.tenantId(), principal.userId(), request.countryCode());
     }
 
-    private static java.util.UUID userId(Authentication authentication) {
+    private static FinwatchUserPrincipal principal(Authentication authentication) {
         if (authentication == null
                 || !(authentication.getPrincipal() instanceof FinwatchUserPrincipal principal)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An authenticated user is required.");
         }
-        return principal.userId();
+        return principal;
     }
 
     public record ProfileRequest(@NotBlank @Size(min = 2, max = 2) String countryCode) {

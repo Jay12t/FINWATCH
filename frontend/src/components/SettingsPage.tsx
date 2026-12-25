@@ -1,0 +1,116 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { saveCountryOfResidence, type CurrentUser } from "../api/authApi";
+import { Button } from "./Button";
+import { CountrySelect } from "./CountrySelect";
+import { DeleteAccountDialog } from "./DeleteAccountDialog";
+import { ThemeOptions, type ThemePreference } from "./ThemeControl";
+
+interface SettingsPageProps {
+  theme: ThemePreference;
+  user: CurrentUser;
+  onAccountDeleted: () => void;
+  onCountrySaved: () => Promise<void>;
+  onThemeChange: (theme: ThemePreference) => void;
+}
+
+export function SettingsPage({ theme, user, onAccountDeleted, onCountrySaved, onThemeChange }: SettingsPageProps) {
+  const [deleting, setDeleting] = useState(false);
+
+  return (
+    <div className="settings-layout">
+      <div className="settings-group surface-card">
+        <SettingsRow description="The name and email you signed up with." id="profile" title="Profile">
+          <div className="settings-profile">
+            <span aria-hidden="true" className="settings-avatar">{user.displayName.slice(0, 1).toUpperCase()}</span>
+            <div>
+              <p className="settings-profile-name">{user.displayName}</p>
+              <p className="settings-profile-email">{user.email}</p>
+            </div>
+            <span className="account-status account-status-active">Email verified</span>
+          </div>
+        </SettingsRow>
+        <SettingsRow
+          description="Sets the currency suggested for new accounts. Your existing accounts do not change."
+          id="country"
+          title="Country"
+        >
+          <CountryForm countryCode={user.countryCode ?? ""} onSaved={onCountrySaved} />
+        </SettingsRow>
+        <SettingsRow description="Choose a theme for this device." id="appearance" title="Appearance">
+          <ThemeOptions value={theme} onChange={onThemeChange} />
+        </SettingsRow>
+      </div>
+
+      <div className="settings-group settings-danger surface-card">
+        <SettingsRow
+          description="Permanently erases your profile, accounts, transactions and savings goals."
+          id="delete"
+          title="Delete FINWATCH account"
+        >
+          <Button onClick={() => setDeleting(true)} type="button" variant="destructive">Delete account</Button>
+        </SettingsRow>
+      </div>
+
+      {deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} onDeleted={onAccountDeleted} />}
+    </div>
+  );
+}
+
+function SettingsRow({ id, title, description, children }: {
+  id: string;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={`settings-${id}-title`} className="settings-row">
+      <div className="settings-row-text">
+        <h2 id={`settings-${id}-title`}>{title}</h2>
+        <p>{description}</p>
+      </div>
+      <div className="settings-row-control">{children}</div>
+    </section>
+  );
+}
+
+function CountryForm({ countryCode, onSaved }: { countryCode: string; onSaved: () => Promise<void> }) {
+  const [code, setCode] = useState(countryCode);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await saveCountryOfResidence(code);
+      await onSaved();
+      setNotice("Country updated.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not save your country. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="country-settings" onSubmit={(event) => void save(event)}>
+      <CountrySelect
+        disabled={saving}
+        id="settings-country"
+        onChange={(next) => {
+          setCode(next);
+          setNotice("");
+        }}
+        value={code}
+      />
+      {error && <p className="form-error-message" role="alert">{error}</p>}
+      {notice && <p className="settings-notice" role="status">{notice}</p>}
+      {code !== countryCode && (
+        <Button disabled={saving || !code} type="submit" variant="primary">{saving ? "Saving…" : "Save country"}</Button>
+      )}
+    </form>
+  );
+}

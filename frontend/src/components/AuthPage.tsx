@@ -10,7 +10,9 @@ import {
   type CurrentUser,
 } from "../api/authApi";
 import { ApiError } from "../api/client";
+import { BrandMark } from "./BrandMark";
 import { Button } from "./Button";
+import { CountrySelect } from "./CountrySelect";
 import { Icon } from "./Icon";
 import { TextField } from "./TextField";
 import { ThemeControl, type ThemePreference } from "./ThemeControl";
@@ -83,6 +85,7 @@ export function AuthPage({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [countryCode, setCountryCode] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [securityAnswer, setSecurityAnswer] = useState("");
@@ -147,6 +150,10 @@ export function AuthPage({
       setError("You must be at least 18 years old to register.");
       return;
     }
+    if (view === "register" && !countryCode) {
+      setError("Select your country of residence.");
+      return;
+    }
     if (view === "register" && !consentAccepted) {
       setError("Accept the Terms of Service and acknowledge the Privacy Policy to continue.");
       return;
@@ -186,6 +193,7 @@ export function AuthPage({
           dateOfBirth,
           consentAccepted,
           consentAccepted,
+          countryCode,
         );
         setPassword("");
         setConfirmPassword("");
@@ -214,7 +222,7 @@ export function AuthPage({
     <main className="auth-page">
       <section className="auth-aside" aria-label="FINWATCH">
         <button className="auth-brand" type="button" onClick={() => onNavigate("/login")}>
-          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <BrandMark />
           <span>FINWATCH<span className="brand-dot">.</span></span>
         </button>
         <div className="auth-aside-copy">
@@ -233,7 +241,7 @@ export function AuthPage({
           <ThemeControl theme={theme} onThemeChange={onThemeChange} />
         </div>
         <div className="auth-mobile-brand">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <BrandMark />
           <span>FINWATCH<span className="brand-dot">.</span></span>
         </div>
         <div className="auth-card">
@@ -275,6 +283,7 @@ export function AuthPage({
                     value={dateOfBirth}
                   />
                   <p className="field-hint">Your date of birth is required only to confirm you are at least 18.</p>
+                  <CountrySelect id="country" onChange={setCountryCode} value={countryCode} />
                 </>
               )}
               {(view === "login" || view === "register" || view === "recovery") && (

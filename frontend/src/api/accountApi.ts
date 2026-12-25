@@ -17,6 +17,8 @@ export interface FinancialAccount {
   type: AccountType;
   accountClass: AccountClass;
   providerName: string | null;
+  /** The only part of an account number FINWATCH keeps. */
+  accountNumberLast4: string | null;
   currency: string;
   currentBalance: string;
   status: AccountStatus;
@@ -30,6 +32,7 @@ export interface AccountDetailsInput {
   type: AccountType;
   accountClass: AccountClass;
   providerName: string;
+  accountNumberLast4: string;
   currency: string;
 }
 
@@ -88,6 +91,7 @@ function parseAccountResponse<T extends FinancialAccount | FinancialAccount[]>(b
       || !isAccountType(record.type)
       || !isAccountClass(record.accountClass)
       || (record.providerName !== null && typeof record.providerName !== "string")
+      || (record.accountNumberLast4 != null && typeof record.accountNumberLast4 !== "string")
       || typeof record.currency !== "string"
       || !isAccountStatus(record.status)
       || typeof record.includeInTracking !== "boolean"
@@ -101,6 +105,7 @@ function parseAccountResponse<T extends FinancialAccount | FinancialAccount[]>(b
       type: record.type,
       accountClass: record.accountClass,
       providerName: record.providerName,
+      accountNumberLast4: record.accountNumberLast4 ?? null,
       currency: record.currency,
       currentBalance: balances[index],
       status: record.status,
@@ -133,12 +138,11 @@ function serializeAccountPayload(
     type: input.type,
     accountClass: input.accountClass,
     providerName: input.providerName || null,
+    accountNumberLast4: input.accountNumberLast4 || null,
     currency: input.currency,
   };
   const entries = Object.entries(fields)
-    .filter(([key, value]) => key !== "providerName" || value !== null)
     .map(([key, value]) => `${JSON.stringify(key)}:${JSON.stringify(value)}`);
-  if (fields.providerName === null) entries.push('"providerName":null');
   if (amount !== undefined) entries.push(`"currentBalance":${serializeDecimal(amount)}`);
   if (includeInTracking !== undefined) entries.push(`"includeInTracking":${includeInTracking}`);
   return `{${entries.join(",")}}`;
@@ -187,6 +191,13 @@ export async function setAccountTracking(
   return readAccount(response);
 }
 
+export async function restoreAccount(accountId: string): Promise<FinancialAccount> {
+  return readAccount(await apiRequest(`/api/v1/accounts/${encodeURIComponent(accountId)}/restore`, {
+    method: "POST",
+  }));
+}
+
+/** Takes the account out of lists and totals. Its balance and history are kept for a restore. */
 export async function archiveAccount(accountId: string): Promise<void> {
   await apiRequest(`/api/v1/accounts/${encodeURIComponent(accountId)}`, { method: "DELETE" });
 }

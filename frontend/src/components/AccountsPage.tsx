@@ -3,32 +3,25 @@ import {
   archiveAccount,
   createAccount,
   listAccounts,
+  restoreAccount,
   setAccountStatus,
   setAccountTracking,
   updateAccount,
   type AccountClass,
   type AccountDetailsInput,
-  type AccountStatus,
   type AccountType,
   type CreateAccountInput,
   type FinancialAccount,
 } from "../api/accountApi";
 import { ApiError } from "../api/client";
-import { formatMoney, isZeroMoney, validOpeningBalance } from "../utils/money";
+import { accountTypeLabels } from "../utils/accountLabels";
+import { formatMoney, validOpeningBalance } from "../utils/money";
+import { AccountCard } from "./AccountCard";
 import { AccountDetailsCard } from "./AccountDetailsCard";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { TextField } from "./TextField";
-
-const accountTypes: { value: AccountType; label: string }[] = [
-  { value: "BANK", label: "Bank account" },
-  { value: "MOBILE_MONEY", label: "Mobile money" },
-  { value: "CASH_WALLET", label: "Cash wallet" },
-  { value: "SAVINGS", label: "Savings account" },
-  { value: "INVESTMENT", label: "Investment account" },
-  { value: "CRYPTOCURRENCY", label: "Cryptocurrency account" },
-];
 
 function messageFrom(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -36,22 +29,39 @@ function messageFrom(error: unknown): string {
   return "FINWATCH could not complete this account action. Try again.";
 }
 
-export function AccountsPage() {
+interface AccountsPageProps {
+  defaultCurrency?: string;
+  holderName?: string;
+  /** Opens this account's details once the accounts have loaded. */
+  initialAccountId?: string;
+  onOpenTransactions?: (accountId: string) => void;
+}
+
+export function AccountsPage({
+  defaultCurrency = "",
+  holderName = "",
+  initialAccountId = "",
+  onOpenTransactions = () => undefined,
+}: AccountsPageProps) {
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<FinancialAccount | null>(null);
-  const [details, setDetails] = useState<FinancialAccount | null>(null);
+  const [detailsId, setDetailsId] = useState(initialAccountId);
   const [creating, setCreating] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState("");
+
+  const current = accounts.filter((account) => account.status !== "ARCHIVED");
+  const removed = accounts.filter((account) => account.status === "ARCHIVED");
+  const details = accounts.find((account) => account.id === detailsId);
 
   const reload = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
-      setAccounts(await listAccounts());
+      setAccounts(await listAccounts(true));
     } catch (error) {
       setLoadError(messageFrom(error));
     } finally {
@@ -107,10 +117,11 @@ export function AccountsPage() {
     }
   }
 
-  function confirmArchive(account: FinancialAccount) {
-    if (!isZeroMoney(account.currentBalance)) return;
-    if (!window.confirm(`Archive “${account.name}”? This hides the account from the active list; it does not erase its history.`)) return;
-    void changeAccount(account, () => archiveAccount(account.id), "Account archived.");
+  function confirmRemoval(account: FinancialAccount) {
+    if (!window.confirm(
+      `Remove “${account.name}”? It leaves your list and your totals. Its balance and history are kept, so you can restore it later.`,
+    )) return;
+    void changeAccount(account, () => archiveAccount(account.id), "Account removed. You can restore it below.");
   }
 
   return (
@@ -140,44 +151,34 @@ export function AccountsPage() {
           <p>{loadError}</p>
           <Button onClick={() => void reload()} variant="secondary">Try again</Button>
         </div>
-      ) : accounts.length === 0 ? (
+      ) : current.length === 0 ? (
         <EmptyState
           title="No accounts yet"
           description="Add a bank, mobile money, cash, savings, investment or cryptocurrency account to start organizing your own financial information. No provider connection is required."
           kind="Accounts"
         >
-          <Button onClick={() => setCreating(true)}><Icon name="plus" size={17} /> Add your first account</Button>
+          <Button onClick={() => setCreating(true)}><Icon name="plus" size={17} /> {removed.length === 0 ? "Add your first account" : "Add an account"}</Button>
         </EmptyState>
       ) : (
         <div className="account-grid">
-          {accounts.map((account) => (
-            <article className="account-card surface-card" key={account.id}>
-              <div className="account-card-heading">
-                <span className="account-type-icon" aria-hidden="true">
-                  <Icon name={iconForAccount(account.type)} size={19} />
-                </span>
-                <div className="account-name-block">
-                  <h3>{account.name}</h3>
-                  <p>{accountTypeLabel(account.type)}{account.providerName ? ` · ${account.providerName}` : ""}</p>
-                </div>
-                <span className={`account-status account-status-${account.status.toLowerCase()}`}>
-                  {statusLabel(account.status)}
-                </span>
-              </div>
-              <p className="account-balance-label">CURRENT BALANCE</p>
-              <p className="account-balance">{formatMoney(account.currentBalance, account.currency)}</p>
-              <div className="account-meta">
+          {current.map((account) => (
+            <AccountCard account={account} holderName={holderName} key={account.id}>
+              <p className="account-meta">
                 <span>{account.accountClass === "ASSET" ? "Asset" : "Liability"} · {account.currency}</span>
                 <span className={account.includeInTracking ? "tracking-enabled" : ""}>
                   {account.includeInTracking ? "Included in tracking" : "Excluded from tracking"}
                 </span>
-              </div>
+              </p>
               <div className="account-actions">
                 <Button
-                  onClick={() => setDetails(account)}
+                  onClick={() => setDetailsId(account.id)}
                   type="button"
+                  variant="primary"
                 >
                   Details
+                </Button>
+                <Button onClick={() => onOpenTransactions(account.id)} type="button" variant="secondary">
+                  Transactions
                 </Button>
                 <Button
                   onClick={() => {
@@ -192,7 +193,7 @@ export function AccountsPage() {
                   Edit
                 </Button>
                 <Button
-                  disabled={busyAccountId === account.id || account.status === "ARCHIVED"}
+                  disabled={busyAccountId === account.id}
                   onClick={() => void changeAccount(
                     account,
                     () => setAccountStatus(account.id, account.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"),
@@ -204,7 +205,7 @@ export function AccountsPage() {
                   {account.status === "ACTIVE" ? "Deactivate" : "Activate"}
                 </Button>
                 <Button
-                  disabled={busyAccountId === account.id || account.status === "ARCHIVED"}
+                  disabled={busyAccountId === account.id}
                   onClick={() => void changeAccount(
                     account,
                     () => setAccountTracking(account.id, !account.includeInTracking),
@@ -215,26 +216,51 @@ export function AccountsPage() {
                 >
                   {account.includeInTracking ? "Exclude" : "Include"}
                 </Button>
-                {account.status !== "ARCHIVED" && (
-                  <Button
-                    disabled={busyAccountId === account.id || !isZeroMoney(account.currentBalance)}
-                    onClick={() => confirmArchive(account)}
-                    title={isZeroMoney(account.currentBalance) ? "Archive account" : "Only zero-balance accounts can be archived"}
-                    type="button"
-                    variant="quiet"
-                  >
-                    Archive
-                  </Button>
-                )}
+                <Button
+                  className="button-remove"
+                  disabled={busyAccountId === account.id}
+                  onClick={() => confirmRemoval(account)}
+                  type="button"
+                  variant="quiet"
+                >
+                  Remove
+                </Button>
               </div>
-            </article>
+            </AccountCard>
           ))}
         </div>
+      )}
+
+      {!loading && !loadError && removed.length > 0 && (
+        <section aria-labelledby="removed-accounts-heading" className="removed-accounts surface-card">
+          <h3 id="removed-accounts-heading">Removed accounts</h3>
+          <p className="accounts-description">Not in your totals. Restore one to use it again.</p>
+          <ul>
+            {removed.map((account) => (
+              <li key={account.id}>
+                <span>
+                  <strong>{account.name}</strong>
+                  <span className="accounts-description">{formatMoney(account.currentBalance, account.currency)}</span>
+                </span>
+                <Button
+                  aria-label={`Restore ${account.name}`}
+                  disabled={busyAccountId === account.id}
+                  onClick={() => void changeAccount(account, () => restoreAccount(account.id), "Account restored.")}
+                  type="button"
+                  variant="secondary"
+                >
+                  Restore
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {(creating || editing) && (
         <AccountForm
           account={editing}
+          defaultCurrency={defaultCurrency}
           onClose={() => {
             setCreating(false);
             setEditing(null);
@@ -244,7 +270,12 @@ export function AccountsPage() {
         />
       )}
       {details && (
-        <AccountDetailsCard account={details} onClose={() => setDetails(null)} />
+        <AccountDetailsCard
+          account={details}
+          holderName={holderName}
+          onClose={() => setDetailsId("")}
+          onOpenTransactions={() => onOpenTransactions(details.id)}
+        />
       )}
     </section>
   );
@@ -252,16 +283,18 @@ export function AccountsPage() {
 
 interface AccountFormProps {
   account: FinancialAccount | null;
+  defaultCurrency: string;
   onClose: () => void;
   onSave: (input: CreateAccountInput | AccountDetailsInput) => Promise<void>;
 }
 
-function AccountForm({ account, onClose, onSave }: AccountFormProps) {
+function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormProps) {
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<AccountType>(account?.type ?? "BANK");
   const [accountClass, setAccountClass] = useState<AccountClass>(account?.accountClass ?? "ASSET");
   const [providerName, setProviderName] = useState(account?.providerName ?? "");
-  const [currency, setCurrency] = useState(account?.currency ?? "");
+  const [accountNumberLast4, setAccountNumberLast4] = useState(account?.accountNumberLast4 ?? "");
+  const [currency, setCurrency] = useState(account?.currency ?? defaultCurrency);
   const [currentBalance, setCurrentBalance] = useState("");
   const [includeInTracking, setIncludeInTracking] = useState(true);
   const [formError, setFormError] = useState("");
@@ -287,6 +320,10 @@ function AccountForm({ account, onClose, onSave }: AccountFormProps) {
       setFormError("Enter a three-letter currency code, such as USD or GHS.");
       return;
     }
+    if (type !== "CASH_WALLET" && accountNumberLast4 && accountNumberLast4.length !== 4) {
+      setFormError("Enter exactly the last 4 digits of the account number, or leave it empty.");
+      return;
+    }
     if (isNew && !validOpeningBalance(currentBalance.trim())) {
       setFormError("Enter a valid balance with up to 16 integer and 8 fractional digits.");
       return;
@@ -297,6 +334,7 @@ function AccountForm({ account, onClose, onSave }: AccountFormProps) {
       type,
       accountClass,
       providerName: providerName.trim(),
+      accountNumberLast4: type === "CASH_WALLET" ? "" : accountNumberLast4,
       currency: currency.trim().toUpperCase(),
     };
     const input: CreateAccountInput | AccountDetailsInput = isNew
@@ -345,7 +383,7 @@ function AccountForm({ account, onClose, onSave }: AccountFormProps) {
           <div className="form-field">
             <label className="field-label" htmlFor="account-type">Account type</label>
             <select className="select-control" id="account-type" onChange={(event) => setType(event.target.value as AccountType)} value={type}>
-              {accountTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {Object.entries(accountTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
           <div className="form-field">
@@ -363,6 +401,17 @@ function AccountForm({ account, onClose, onSave }: AccountFormProps) {
             onChange={(event) => setProviderName(event.target.value)}
             value={providerName}
           />
+          {type !== "CASH_WALLET" && (
+            <TextField
+              autoComplete="off"
+              hint="The end of your account number. Never enter the full number."
+              id="account-last4"
+              inputMode="numeric"
+              label="Last 4 digits (optional)"
+              onChange={(event) => setAccountNumberLast4(event.target.value.replace(/\D/g, "").slice(-4))}
+              value={accountNumberLast4}
+            />
+          )}
           <TextField
             autoComplete="off"
             id="account-currency"
@@ -405,34 +454,4 @@ function AccountForm({ account, onClose, onSave }: AccountFormProps) {
       </section>
     </div>
   );
-}
-
-function accountTypeLabel(type: AccountType): string {
-  return accountTypes.find((option) => option.value === type)?.label ?? type;
-}
-
-function statusLabel(status: AccountStatus): string {
-  switch (status) {
-    case "ACTIVE":
-      return "Active";
-    case "INACTIVE":
-      return "Inactive";
-    case "ARCHIVED":
-      return "Archived";
-  }
-}
-
-function iconForAccount(type: AccountType): "wallet" | "credit-card" | "cash" | "briefcase" {
-  switch (type) {
-    case "BANK":
-    case "MOBILE_MONEY":
-      return "credit-card";
-    case "CASH_WALLET":
-      return "cash";
-    case "SAVINGS":
-      return "wallet";
-    case "INVESTMENT":
-    case "CRYPTOCURRENCY":
-      return "briefcase";
-  }
 }

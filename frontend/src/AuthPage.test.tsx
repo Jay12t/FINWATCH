@@ -18,7 +18,19 @@ function renderAuth(view: AuthView, token = "", email = "") {
   );
 }
 
-function completeRegistrationForm() {
+/** Answers the country list itself, so each test's mock only sees the requests it is about. */
+function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith("/api/v1/countries")
+      ? Promise.resolve(new Response(JSON.stringify([
+        { code: "GH", alpha3Code: "GHA", name: "Ghana", diallingCode: "+233", currencyCode: "GHS" },
+      ])))
+      : (fetchMock as unknown as typeof fetch)(input, init));
+}
+
+async function completeRegistrationForm() {
+  await screen.findByRole("option", { name: "Ghana" });
+  fireEvent.change(screen.getByLabelText("Country of residence"), { target: { value: "GH" } });
   fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Example" } });
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "taylor@example.test" } });
   fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1990-01-01" } });
@@ -37,7 +49,7 @@ describe("authentication forms", () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}', { status: 200 }))
       .mockResolvedValueOnce(new Response(
-        '{"id":"user-1","tenantId":"tenant-1","email":"person@example.test","displayName":"Test User","role":"USER"}',
+        '{"id":"user-1","tenantId":"tenant-1","email":"person@example.test","displayName":"Test User","role":"USER","countryCode":"GH"}',
         { status: 200, headers: { "Content-Type": "application/json" } },
       ));
     vi.stubGlobal("fetch", fetchMock);
@@ -66,6 +78,8 @@ describe("authentication forms", () => {
         email: "person@example.test",
         displayName: "Test User",
         role: "USER",
+        countryCode: "GH",
+        defaultCurrency: null,
       });
     });
     const requestBody = String(fetchMock.mock.calls[1][1]?.body);
@@ -76,10 +90,10 @@ describe("authentication forms", () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}', { status: 200 }))
       .mockResolvedValueOnce(new Response('{"detail":"Email delivery is not configured."}', { status: 503 }));
-    vi.stubGlobal("fetch", fetchMock);
+    stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
-    completeRegistrationForm();
+    await completeRegistrationForm();
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("Email delivery is not configured.");
@@ -90,10 +104,10 @@ describe("authentication forms", () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response('{"headerName":"X-XSRF-TOKEN","token":"csrf"}', { status: 200 }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }));
-    vi.stubGlobal("fetch", fetchMock);
+    stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
-    completeRegistrationForm();
+    await completeRegistrationForm();
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     const error = await screen.findByRole("alert");
@@ -108,7 +122,7 @@ describe("authentication forms", () => {
         '{"message":"If the supplied address is eligible, verification instructions will be sent."}',
         { status: 202 },
       ));
-    vi.stubGlobal("fetch", fetchMock);
+    stubRegistrationFetch(fetchMock);
     const onNavigate = vi.fn();
     render(
       <AuthPage
@@ -122,7 +136,7 @@ describe("authentication forms", () => {
         onSignedIn={vi.fn()}
       />,
     );
-    completeRegistrationForm();
+    await completeRegistrationForm();
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(
@@ -131,6 +145,7 @@ describe("authentication forms", () => {
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain('"dateOfBirth":"1990-01-01"');
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain('"termsAccepted":true');
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain('"privacyAccepted":true');
+    expect(String(fetchMock.mock.calls[1][1]?.body)).toContain('"countryCode":"GH"');
     expect(String(fetchMock.mock.calls[1][1]?.body)).not.toContain("tenantId");
   });
 
@@ -221,7 +236,7 @@ describe("authentication forms", () => {
 
   it("validates password length and email locally before sending a request", async () => {
     const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Example" } });
@@ -236,10 +251,10 @@ describe("authentication forms", () => {
 
   it("rejects underage registration before making an API request", async () => {
     const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
-    completeRegistrationForm();
+    await completeRegistrationForm();
     fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "2010-01-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
@@ -247,12 +262,25 @@ describe("authentication forms", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("requires explicit policy consent and matching passwords", async () => {
+  it("requires a country before making an API request", async () => {
     const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
-    completeRegistrationForm();
+    await completeRegistrationForm();
+    fireEvent.change(screen.getByLabelText("Country of residence"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Select your country");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires explicit policy consent and matching passwords", async () => {
+    const fetchMock = vi.fn();
+    stubRegistrationFetch(fetchMock);
+    renderAuth("register");
+
+    await completeRegistrationForm();
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Accept the Terms");

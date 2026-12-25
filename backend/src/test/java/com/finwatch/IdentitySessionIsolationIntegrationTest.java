@@ -111,7 +111,7 @@ class IdentitySessionIsolationIntegrationTest {
                                 + "\"displayName\":\"CSRF Check\","
                                 + "\"password\":\"correct-horse-battery\","
                                 + "\"dateOfBirth\":\"1990-01-01\","
-                                + "\"termsAccepted\":true,\"privacyAccepted\":true}"))
+                                + "\"termsAccepted\":true,\"privacyAccepted\":true,\"countryCode\":\"GH\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -128,7 +128,7 @@ class IdentitySessionIsolationIntegrationTest {
                                 + "\"displayName\":\"Mail Failure\","
                                 + "\"password\":\"correct-horse-battery\","
                                 + "\"dateOfBirth\":\"1990-01-01\","
-                                + "\"termsAccepted\":true,\"privacyAccepted\":true}"))
+                                + "\"termsAccepted\":true,\"privacyAccepted\":true,\"countryCode\":\"GH\"}"))
                 .andExpect(status().is5xxServerError());
 
         Integer accountCount = jdbcTemplate.queryForObject(
@@ -169,7 +169,7 @@ class IdentitySessionIsolationIntegrationTest {
                                 + "\"displayName\":\"" + displayName + "\","
                                 + "\"password\":\"correct-horse-battery\","
                                 + "\"dateOfBirth\":\"1990-01-01\","
-                                + "\"termsAccepted\":true,\"privacyAccepted\":true}"))
+                                + "\"termsAccepted\":true,\"privacyAccepted\":true,\"countryCode\":\"GH\"}"))
                 .andExpect(status().isAccepted());
 
         String code = verificationCodes.get(email);

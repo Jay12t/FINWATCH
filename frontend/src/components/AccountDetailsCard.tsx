@@ -1,18 +1,23 @@
-// From Uiverse.io by Praashoo7 - https://uiverse.io/Praashoo7/black-lizard-62
+// The flip interaction is from Uiverse.io by Praashoo7 - https://uiverse.io/Praashoo7/black-lizard-62
 // MIT License, Copyright (c) Praashoo7 (Prashant)
 import { useEffect, useState } from "react";
 import type { FinancialAccount } from "../api/accountApi";
-import { formatMoney } from "../utils/money";
+import { accountStatusLabels, accountTypeLabels } from "../utils/accountLabels";
+import { useHiddenBalance } from "../utils/hiddenBalances";
+import { AccountCardFace, maskedNumber } from "./AccountCard";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
 interface AccountDetailsCardProps {
   account: FinancialAccount;
+  holderName: string;
   onClose: () => void;
+  onOpenTransactions: () => void;
 }
 
-export function AccountDetailsCard({ account, onClose }: AccountDetailsCardProps) {
+export function AccountDetailsCard({ account, holderName, onClose, onOpenTransactions }: AccountDetailsCardProps) {
   const [flipped, setFlipped] = useState(false);
+  const [hidden, toggleHidden] = useHiddenBalance(account.id);
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
@@ -21,6 +26,18 @@ export function AccountDetailsCard({ account, onClose }: AccountDetailsCardProps
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [onClose]);
+
+  const facts = [
+    ["Managed by", "You, entered by hand"],
+    ["Institution", account.providerName || "Not specified"],
+    ["Account number", maskedNumber(account) ?? "Not added"],
+    ["Account type", accountTypeLabels[account.type]],
+    ["Classification", account.accountClass === "ASSET" ? "Asset" : "Liability"],
+    ["Currency", account.currency],
+    ["Status", accountStatusLabels[account.status]],
+    ["Tracking", account.includeInTracking ? "Included" : "Excluded"],
+    ["Created", formatDate(account.createdAt)],
+  ];
 
   return (
     <div
@@ -53,80 +70,27 @@ export function AccountDetailsCard({ account, onClose }: AccountDetailsCardProps
         >
           <span className="account-flip-inner">
             <span aria-hidden={flipped} className="account-flip-front">
-              <span className="account-flip-brand">
-                <span aria-hidden="true" className="account-flip-mark"><span /></span>
-                <span>FINWATCH</span>
-                <span className="account-flip-kind">FINANCIAL ACCOUNT</span>
-              </span>
-              <span className="account-flip-account-name">{account.name}</span>
-              <span className="account-flip-balance">{formatMoney(account.currentBalance, account.currency)}</span>
-              <span className="account-flip-caption">
-                {accountTypeLabel(account.type)}{account.providerName ? ` · ${account.providerName}` : ""}
-              </span>
-              <span className="account-flip-footer">
-                <span>{account.currency}</span>
-                <span>{statusLabel(account.status)}</span>
-              </span>
+              <AccountCardFace account={account} hidden={hidden} holderName={holderName} />
             </span>
             <span aria-hidden={!flipped} className="account-flip-back">
               <span className="account-flip-back-heading">ACCOUNT INFORMATION</span>
-              <span className="account-flip-detail-row">
-                <span>Classification</span><strong>{account.accountClass === "ASSET" ? "Asset" : "Liability"}</strong>
-              </span>
-              <span className="account-flip-detail-row">
-                <span>Account type</span><strong>{accountTypeLabel(account.type)}</strong>
-              </span>
-              <span className="account-flip-detail-row">
-                <span>Provider</span><strong>{account.providerName || "Not specified"}</strong>
-              </span>
-              <span className="account-flip-detail-row">
-                <span>Tracking</span><strong>{account.includeInTracking ? "Included" : "Excluded"}</strong>
-              </span>
-              <span className="account-flip-detail-row">
-                <span>Created</span><strong>{formatDate(account.createdAt)}</strong>
-              </span>
-              <span className="account-flip-footer">
-                <span>{account.currency}</span>
-                <span>{statusLabel(account.status)}</span>
-              </span>
+              {facts.map(([label, value]) => (
+                <span className="account-flip-detail-row" key={label}><span>{label}</span><strong>{value}</strong></span>
+              ))}
             </span>
           </span>
         </button>
         <p className="account-flip-hint">Select the card to flip between balance and account information.</p>
         <div className="account-details-actions">
-          <Button onClick={onClose} type="button" variant="secondary">Done</Button>
+          <Button onClick={toggleHidden} type="button" variant="secondary">
+            {hidden ? "Show balance" : "Hide balance"}
+          </Button>
+          <Button onClick={onOpenTransactions} type="button" variant="secondary">View transactions</Button>
+          <Button onClick={onClose} type="button" variant="primary">Done</Button>
         </div>
       </section>
     </div>
   );
-}
-
-function accountTypeLabel(type: FinancialAccount["type"]): string {
-  switch (type) {
-    case "BANK":
-      return "Bank account";
-    case "MOBILE_MONEY":
-      return "Mobile money";
-    case "CASH_WALLET":
-      return "Cash wallet";
-    case "SAVINGS":
-      return "Savings account";
-    case "INVESTMENT":
-      return "Investment account";
-    case "CRYPTOCURRENCY":
-      return "Cryptocurrency account";
-  }
-}
-
-function statusLabel(status: FinancialAccount["status"]): string {
-  switch (status) {
-    case "ACTIVE":
-      return "Active";
-    case "INACTIVE":
-      return "Inactive";
-    case "ARCHIVED":
-      return "Archived";
-  }
 }
 
 function formatDate(value: string): string {

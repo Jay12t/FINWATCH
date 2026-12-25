@@ -32,6 +32,9 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       FINWATCH_EMAIL_FROM: ${FINWATCH_EMAIL_FROM:-noreply@finwatch.local}
+      FINWATCH_INSTAGRAM_URL: ${FINWATCH_INSTAGRAM_URL:-}
+      FINWATCH_TELEGRAM_URL: ${FINWATCH_TELEGRAM_URL:-}
+      FINWATCH_CONTACT_EMAIL: ${FINWATCH_CONTACT_EMAIL:-}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-${FRONTEND_ORIGIN:-http://localhost:5173},http://127.0.0.1:5173}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
@@ -46,7 +49,8 @@ services:
     build:
       context: ./frontend
     environment:
-      VITE_API_BASE_URL: http://localhost:8080
+      VITE_API_BASE_URL: ""
+      API_PROXY_TARGET: http://backend:8080
       VITE_TERMS_URL: ${VITE_TERMS_URL:-/terms}
       VITE_PRIVACY_URL: ${VITE_PRIVACY_URL:-/privacy}
     ports:

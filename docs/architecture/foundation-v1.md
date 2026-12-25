@@ -48,13 +48,16 @@ Planned modules:
 
 - `identity`: authenticated principals and identity verification records;
   Ghana Card verification is distinct from account discovery.
+- `country`: the country registry (codes, currency, selectable countries, and
+  which identity documents and providers are enabled). Country rules are data
+  here, never code elsewhere. See `global-integrations.md`.
 - `enterprise`: tenants, memberships, and tenant-scoped roles.
 - `account`: manually registered financial account metadata, tenant ownership,
   tracking controls, and controlled archival. No bank or mobile-money
   connection is implied or provided.
 - `ledger`: tenant-scoped ledger accounts, categories, transaction headers,
-  journal entries, and append-only ledger audit events. Transaction posting
-  and reversal APIs remain a later stage.
+  journal entries, and append-only ledger audit events. Records income and
+  expenses, lists history, and reverses posted transactions.
 - `consent`: purpose- and scope-bound grants, expiry, and revocation.
 - `providers`: provider-neutral ports and future authorized adapters; no live
   or simulated provider integration is included in this foundation.
@@ -137,7 +140,28 @@ module actions ── audit_event
 - Posted transactions and entries are immutable. Corrections are new linked
   reversal transactions, not edits or deletes.
 - Enforce idempotency with a scoped idempotency key and a database uniqueness
-  constraint so retries cannot post twice.
+  constraint so retries cannot post twice. Clients send an `Idempotency-Key`
+  header; reusing a key with different details returns 409.
+- Posting locks the financial account row, then writes the journal, the balance
+  projection, and the audit event in one database transaction. Income debits the
+  account and credits the `INCOME` system account; an expense debits `EXPENSE`
+  and credits the account. This holds for asset and liability accounts.
+- Only income and expenses can be reversed, once each. Balances may go negative.
+- Each savings goal has its own ASSET ledger account, created by a V7 trigger. A
+  contribution is a TRANSFER that debits the goal and credits the funding
+  account; a withdrawal is the opposite TRANSFER. The saved amount is always
+  derived from posted entries and never stored, so total wealth is unchanged and
+  nothing counts as income or an expense.
+- Savings movements lock the account, then the goal. Neither side may be
+  overdrawn. A goal's currency is fixed. It can be completed only when the target
+  is reached and cancelled only when empty.
+- The dashboard module only reads. It totals posted ledger entries in SQL and reuses
+  the account and savings services. Income and expenses count only those two
+  transaction types on tracked accounts, so transfers never appear in them. A
+  reversed transaction counts in no period. Balances and savings are taken at the
+  end of the period, with money owed as a negative. Currencies are never combined.
+- Archiving an account also ends its tracking, so its history leaves the dashboard
+  but stays in the transaction history.
 - Tenant identifiers accompany relevant foreign keys and uniqueness constraints.
   Application tests cover cross-tenant access denial.
 - Each new user receives a personal tenant and an OWNER membership. The
@@ -148,8 +172,8 @@ module actions ── audit_event
   currency, `DECIMAL(24,8)` projected balance, status, tracking inclusion,
   ASSET/LIABILITY class, and timestamps. Account names are not unique.
   Deactivation and tracking exclusion update metadata only. Removal is a soft
-  archive, allowed only at zero balance; the database row remains available for
-  retained and future-linked history.
+  archive at any balance, undone by `POST /accounts/{id}/restore`; the row, balance
+  and history are kept.
 - Account types are BANK, MOBILE_MONEY, CASH_WALLET, SAVINGS, INVESTMENT, and
   CRYPTOCURRENCY. Account registration is manual; no provider connection is
   created by account CRUD.
@@ -172,6 +196,15 @@ module actions ── audit_event
 - Flyway is the sole schema versioning mechanism; ORM schema generation is not
   used to mutate production schemas.
 
+- `POST /auth/account-deletion` is the one exception to append-only records. After a
+  password check it erases the caller’s personal workspace in one transaction. The V10
+  triggers allow those deletes only for the tenant named in the connection’s
+  `@finwatch_erasing_tenant`, which is cleared straight afterwards. The optional survey
+  is stored without a user, tenant or time of day. Backups made earlier still hold the
+  data until they expire.
+- New tables that refer to a tenant or user must be added to `JdbcAccountEraser`;
+  `AccountDeletionIntegrationTest` fails until they are.
+
 ## API, validation, and observability
 
 REST endpoints use `/api/v1`. Controllers validate inputs and map DTOs to
@@ -191,18 +224,17 @@ service readiness without exposing business data.
 - Ledger domain tests cover normal-side balance effects, positive monetary
   amounts, equal debit/credit totals, and cross-currency rejection. Database
   tests cover opening-balance preservation, tenant-scoped constraints, and
-  append-only audit/posted-entry behavior. Transaction posting and reversal
-  workflow tests remain for the later API stage.
+  append-only audit/posted-entry behavior. Transaction tests cover posting,
+  reversal, idempotent and concurrent submissions, rollback, and tenant isolation.
 - Security tests cover authentication, role checks, ownership, tenant
   isolation, and consent requirements.
 - Frontend tests cover shared UI/API behavior and critical flows.
 - Docker-dependent tests are explicitly skipped when Docker is unavailable;
   a skipped test is not a passing integration verification.
 
-Identity, account management, and the ledger foundation are implemented.
-Normal transaction creation/posting/reversal APIs, profile image handling,
-notification preferences, and database-backed dashboard analytics remain
-unimplemented.
+Identity, account management, the ledger foundation, income/expense
+transactions, savings goals, and the overview dashboard are implemented. Transfers between accounts, profile image handling,
+and notification preferences remain unimplemented.
 
 ## Docker, secrets, and recovery
 
@@ -238,11 +270,14 @@ data should be excluded or handled under their own retention policy.
    MySQL migration V4 and Testcontainers isolation tests.
 4. **Ledger foundation:** tenant-linked ledger accounts, V5 populated-data
    migration, accounting domain rules, append-only audit, and balance
-   reconciliation. Implemented; transaction workflows remain next.
+   reconciliation. Implemented.
 5. **Financial transactions:** decimal-safe posting, immutability, reversals,
-   idempotency, and transaction API.
+   idempotency, and transaction API. Implemented for income and expenses;
+   transfers and adjustments remain.
 6. **Consent and provider boundary:** consent lifecycle and provider-neutral
    contracts; live integrations require separate authorization and review.
+   The country registry and mandatory country (V8) are implemented; the rest is
+   designed in `global-integrations.md`.
 7. **Product capabilities:** database-backed dashboard, profile/settings,
    analytics, notifications, financial advisory, and enterprise workflows.
 

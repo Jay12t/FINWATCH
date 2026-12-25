@@ -6,6 +6,9 @@ export interface CurrentUser {
   email: string;
   displayName: string;
   role: string;
+  /** Null for users who registered before a country was required. */
+  countryCode: string | null;
+  defaultCurrency: string | null;
 }
 
 export interface AuthMessage {
@@ -31,6 +34,8 @@ function parseCurrentUser(value: unknown): CurrentUser {
     email: value.email,
     displayName: value.displayName,
     role: value.role,
+    countryCode: typeof value.countryCode === "string" ? value.countryCode : null,
+    defaultCurrency: typeof value.defaultCurrency === "string" ? value.defaultCurrency : null,
   };
 }
 
@@ -64,6 +69,7 @@ export function register(
   dateOfBirth: string,
   termsAccepted: boolean,
   privacyAccepted: boolean,
+  countryCode: string,
 ): Promise<AuthMessage> {
   return parseAuthMessage(apiJson<unknown>("/api/v1/auth/register", {
     method: "POST",
@@ -74,6 +80,7 @@ export function register(
       dateOfBirth,
       termsAccepted,
       privacyAccepted,
+      countryCode,
     }),
   }));
 }
@@ -125,6 +132,21 @@ export function saveSecurityQuestion(questionId: string, answer: string): Promis
   return apiJson<void>("/api/v1/auth/security-question", {
     method: "POST",
     body: JSON.stringify({ questionId, answer }),
+  });
+}
+
+export type DeletionReason =
+  | "NOT_USEFUL"
+  | "MISSING_FEATURES"
+  | "HARD_TO_USE"
+  | "PRIVACY"
+  | "USING_ANOTHER_APP"
+  | "OTHER";
+
+export function deleteAccount(password: string, reason: DeletionReason | null, comment: string): Promise<void> {
+  return apiJson<void>("/api/v1/auth/account-deletion", {
+    method: "POST",
+    body: JSON.stringify({ password, reason, comment: reason && comment ? comment : null }),
   });
 }
 

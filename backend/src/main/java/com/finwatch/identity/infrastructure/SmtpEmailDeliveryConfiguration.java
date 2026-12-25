@@ -1,14 +1,16 @@
 package com.finwatch.identity.infrastructure;
 
 import com.finwatch.identity.application.EmailDelivery;
+import jakarta.mail.internet.InternetAddress;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.mail.javamail.MimeMessageHelper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 @Configuration
@@ -72,34 +74,42 @@ public class SmtpEmailDeliveryConfiguration {
     EmailDelivery emailDelivery(
             JavaMailSender sender,
             @Value("${finwatch.email.from}") String from,
-            @Value("${finwatch.frontend-url}") String frontendUrl) {
-        return new SmtpEmailDelivery(sender, from, frontendUrl);
+            @Value("${finwatch.frontend-url}") String frontendUrl,
+            @Value("${finwatch.email.links.instagram:}") String instagramUrl,
+            @Value("${finwatch.email.links.telegram:}") String telegramUrl,
+            @Value("${finwatch.email.links.contact:}") String contactEmail) {
+        BrandedEmailTemplate template = new BrandedEmailTemplate(
+                new BrandedEmailTemplate.Links(instagramUrl, telegramUrl, contactEmail));
+        return new SmtpEmailDelivery(sender, from, frontendUrl, template);
     }
 
-    private record SmtpEmailDelivery(JavaMailSender sender, String from, String frontendUrl)
+    private record SmtpEmailDelivery(
+            JavaMailSender sender, String from, String frontendUrl, BrandedEmailTemplate template)
             implements EmailDelivery {
 
         @Override
         public void sendVerification(String email, String code) {
-            send(email, "Verify your FINWATCH email",
-                    "Your FINWATCH email verification code is " + code
-                            + ". It expires in 1 minute. Enter this code on the verification screen. "
-                            + "Never share it with anyone.");
+            send(email, "Verify your FINWATCH email", template.verification(code));
         }
 
         @Override
         public void sendPasswordReset(String email, String token) {
             send(email, "Reset your FINWATCH password",
-                    "Reset your password: " + frontendUrl + "/reset-password?token=" + token);
+                    template.passwordReset(frontendUrl + "/reset-password?token=" + token));
         }
 
-        private void send(String email, String subject, String body) {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom(from);
-            message.setTo(email);
-            message.setSubject(subject);
-            message.setText(body);
-            sender.send(message);
+        private void send(String email, String subject, BrandedEmailTemplate.Content content) {
+            sender.send(message -> {
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+                InternetAddress sentFrom = new InternetAddress(from);
+                if (sentFrom.getPersonal() == null) {
+                    sentFrom.setPersonal("FINWATCH", StandardCharsets.UTF_8.name());
+                }
+                helper.setFrom(sentFrom);
+                helper.setTo(email);
+                helper.setSubject(subject);
+                helper.setText(content.text(), content.html());
+            });
         }
     }
 }

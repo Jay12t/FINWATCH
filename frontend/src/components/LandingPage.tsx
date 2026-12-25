@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { ThemeControl, type ThemePreference } from "./ThemeControl";
@@ -21,7 +22,7 @@ export function LandingPage({ sessionNotice, theme, onNavigate, onThemeChange }:
     <main className="landing-page">
       <header className="landing-header">
         <button className="landing-brand" onClick={() => onNavigate("/")} type="button">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <BrandMark />
           <span>FINWATCH<span className="brand-dot">.</span></span>
         </button>
         <nav className="landing-nav" aria-label="Main">
@@ -68,7 +69,7 @@ export function LandingPage({ sessionNotice, theme, onNavigate, onThemeChange }:
           <div className="landing-orbit landing-orbit-inner" aria-hidden="true" />
           <div className="landing-visual-card">
             <div className="landing-visual-top">
-              <span className="landing-visual-mark" aria-hidden="true"><span /></span>
+              <BrandMark />
               <span className="landing-visual-label">YOUR FINANCIAL SPACE</span>
               <span className="landing-live-indicator"><span /> PRIVATE</span>
             </div>
@@ -145,7 +146,7 @@ export function LandingPage({ sessionNotice, theme, onNavigate, onThemeChange }:
 
       <footer className="landing-footer">
         <button className="landing-brand landing-footer-brand" onClick={() => onNavigate("/")} type="button">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <BrandMark />
           <span>FINWATCH<span className="brand-dot">.</span></span>
         </button>
         <span>Personal finance intelligence, grounded in your own records.</span>

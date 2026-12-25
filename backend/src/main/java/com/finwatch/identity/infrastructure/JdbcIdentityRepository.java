@@ -31,14 +31,17 @@ public class JdbcIdentityRepository {
             String displayName,
             String passwordHash,
             LocalDate dateOfBirth,
+            String countryCode,
             String termsVersion,
             String privacyVersion) {
         jdbcTemplate.update(
                 "INSERT INTO users (id, email, display_name, password_hash, status, date_of_birth, "
-                        + "terms_accepted_at, terms_version, privacy_accepted_at, privacy_version) "
-                        + "VALUES (?, ?, ?, ?, 'PENDING_VERIFICATION', ?, CURRENT_TIMESTAMP(6), ?, "
+                        + "country_code, profile_completed_at, terms_accepted_at, terms_version, privacy_accepted_at, privacy_version) "
+                        + "VALUES (?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?, CURRENT_TIMESTAMP(6), "
+                        + "CURRENT_TIMESTAMP(6), ?, "
                         + "CURRENT_TIMESTAMP(6), ?)",
-                bytes(id), email, displayName, passwordHash, dateOfBirth, termsVersion, privacyVersion);
+                bytes(id), email, displayName, passwordHash, dateOfBirth, countryCode,
+                termsVersion, privacyVersion);
     }
 
     public void createPersonalTenant(UUID id, String name) {
@@ -208,6 +211,34 @@ public class JdbcIdentityRepository {
                 passwordHash, bytes(userId));
     }
 
+    /** Locks the user so that simultaneous country changes are recorded in order. */
+    public Optional<String> lockCountryCode(UUID userId) {
+        return jdbcTemplate.query(
+                "SELECT country_code FROM users WHERE id = ? FOR UPDATE",
+                (rs, rowNum) -> Optional.ofNullable(rs.getString("country_code")),
+                bytes(userId)).stream().findFirst().flatMap(code -> code);
+    }
+
+    public Optional<Residence> findResidence(UUID userId) {
+        return jdbcTemplate.query(
+                "SELECT u.country_code, c.currency_code FROM users u "
+                        + "LEFT JOIN countries c ON c.code = u.country_code WHERE u.id = ?",
+                (rs, rowNum) -> new Residence(rs.getString("country_code"), rs.getString("currency_code")),
+                bytes(userId)).stream().findFirst();
+    }
+
+    public void auditCountry(UUID tenantId, UUID userId, String previous, String current) {
+        jdbcTemplate.update(
+                "INSERT INTO identity_audit_events (id, tenant_id, user_id, action, details) "
+                        + "VALUES (?, ?, ?, ?, JSON_OBJECT('previousCountry', ?, 'country', ?))",
+                bytes(UUID.randomUUID()),
+                bytes(tenantId),
+                bytes(userId),
+                previous == null ? "COUNTRY_SELECTED" : "COUNTRY_CHANGED",
+                previous,
+                current);
+    }
+
     public void updateCountryCode(UUID userId, String countryCode) {
         jdbcTemplate.update(
                 "UPDATE users SET country_code = ?, profile_completed_at = CURRENT_TIMESTAMP(6), "
@@ -279,6 +310,10 @@ public class JdbcIdentityRepository {
     }
 
     public record SecurityQuestionRecord(String questionId, String answerHash) {
+    }
+
+    /** Both values are null until the user has chosen a country. */
+    public record Residence(String countryCode, String currencyCode) {
     }
 
     public record OnboardingRecord(

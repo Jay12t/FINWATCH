@@ -82,7 +82,7 @@ public class SecurityConfiguration {
         }
         configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
+        configuration.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN", "Idempotency-Key"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
@@ -123,7 +123,7 @@ public class SecurityConfiguration {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/countries")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,

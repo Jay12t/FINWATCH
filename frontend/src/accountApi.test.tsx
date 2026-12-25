@@ -12,6 +12,7 @@ const createInput: CreateAccountInput = {
   type: "BANK",
   accountClass: "ASSET",
   providerName: "",
+  accountNumberLast4: "0427",
   currency: "GHS",
   currentBalance: "1234567890123456.12345678",
   includeInTracking: true,

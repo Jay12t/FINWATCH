@@ -59,6 +59,49 @@ describe("financial account interactions", () => {
     const body = String(fetchMock.mock.calls[2][1]?.body);
     expect(body).toContain('"currentBalance":1234567890123456.12345678');
     expect(body).not.toContain("tenantId");
+    expect(body).toContain('"accountNumberLast4":null');
+  });
+
+  it("keeps only the last four digits when a full number is pasted", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(`[${accountJson()}]`, { status: 200 }))
+      .mockResolvedValueOnce(csrfResponse())
+      .mockResolvedValue(new Response(`[${accountJson()}]`, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AccountsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit account" }));
+    const digits = dialog.getByLabelText<HTMLInputElement>(/Last 4 digits/);
+
+    fireEvent.change(digits, { target: { value: "12" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    expect(dialog.getByRole("alert").textContent).toContain("exactly the last 4 digits");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(digits, { target: { value: "1234 5678 0427" } });
+    expect(digits.value).toBe("0427");
+    fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    await screen.findAllByRole("button", { name: "Edit" });
+    const body = String(fetchMock.mock.calls[2][1]?.body);
+    expect(body).toContain('"accountNumberLast4":"0427"');
+    expect(body).not.toContain("1234");
+
+    cleanup();
+    fetchMock.mockImplementation(async () => new Response(`[${accountJson()}]`, { status: 200 }));
+    render(<AccountsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Account type"), { target: { value: "CASH_WALLET" } });
+    expect(screen.queryByLabelText(/Last 4 digits/)).toBeNull();
+  });
+
+  it("opens the account named in the link and leads to its transactions", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(`[${accountJson()}]`, { status: 200 })));
+    const onOpenTransactions = vi.fn();
+    render(<AccountsPage initialAccountId="account-1" onOpenTransactions={onOpenTransactions} />);
+
+    const dialog = within(await screen.findByRole("dialog", { name: "Primary bank" }));
+    fireEvent.click(dialog.getByRole("button", { name: "View transactions" }));
+    expect(onOpenTransactions).toHaveBeenCalledWith("account-1");
   });
 
   it("toggles tracking without removing the account or changing its balance", async () => {
@@ -120,32 +163,34 @@ describe("financial account interactions", () => {
     expect(String(init?.body)).toContain('"name":"Updated bank"');
   });
 
-  it("archives only after confirmation and retains the account history in the server", async () => {
+  it("removes an account with money in it after confirmation, then restores it", async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(`[${accountJson({ balance: "0" })}]`, { status: 200 }))
+      .mockResolvedValueOnce(new Response(`[${accountJson()}]`, { status: 200 }))
       .mockResolvedValueOnce(csrfResponse())
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(new Response("[]", { status: 200 }));
+      .mockResolvedValueOnce(new Response(`[${accountJson({ status: "ARCHIVED", includeInTracking: false })}]`, { status: 200 }))
+      .mockResolvedValueOnce(csrfResponse())
+      .mockResolvedValueOnce(new Response(accountJson(), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
     render(<AccountsPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
-
-    expect(await screen.findByRole("heading", { name: "No accounts yet" })).toBeTruthy();
-    expect(window.confirm).toHaveBeenCalledOnce();
-    expect(String(fetchMock.mock.calls[2][0])).toContain("/api/v1/accounts/account-1");
-    expect(fetchMock.mock.calls[2][1]?.method).toBe("DELETE");
-  });
-
-  it("prevents archiving an account with a non-zero balance", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(`[${accountJson()}]`, { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<AccountsPage />);
-
-    const archive = await screen.findByRole("button", { name: "Archive" });
-    expect((archive as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    const removed = within(await screen.findByRole("region", { name: "Removed accounts" }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[2][1]?.method).toBe("DELETE");
+    expect(removed.getByText("GHS 1,250.50000001")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "No accounts yet" })).toBeTruthy();
+
+    fireEvent.click(removed.getByRole("button", { name: "Restore Primary bank" }));
+    expect(await screen.findByText("Account restored.")).toBeTruthy();
+    expect(String(fetchMock.mock.calls[5][0])).toContain("/api/v1/accounts/account-1/restore");
+    expect(screen.queryByRole("region", { name: "Removed accounts" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Details" })).toBeTruthy();
   });
 
   it("shows a real account details card and lets the user flip it accessibly", async () => {

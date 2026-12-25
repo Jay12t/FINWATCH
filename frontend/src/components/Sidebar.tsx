@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icon";
 
 export type AppSection =
@@ -72,7 +73,7 @@ export function Sidebar({
       >
         <div className="brand-row">
           <button className="brand" type="button" aria-label="FINWATCH overview" onClick={() => onNavigate("Overview")}>
-            <span className="brand-mark" aria-hidden="true"><span /></span>
+            <BrandMark />
             {!collapsed && <span className="brand-name">FINWATCH<span>.</span></span>}
           </button>
           <button

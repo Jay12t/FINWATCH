@@ -2,6 +2,7 @@ package com.finwatch.identity.api;
 
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import com.finwatch.identity.application.IdentityService;
+import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -72,6 +73,7 @@ public class IdentityController {
                 request.dateOfBirth(),
                 request.termsAccepted(),
                 request.privacyAccepted(),
+                request.countryCode(),
                 termsVersion,
                 privacyVersion);
         return new MessageResponse(
@@ -107,7 +109,7 @@ public class IdentityController {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, servletRequest, servletResponse);
-        return CurrentUserResponse.from((FinwatchUserPrincipal) authentication.getPrincipal());
+        return currentUser((FinwatchUserPrincipal) authentication.getPrincipal());
     }
 
     @GetMapping("/me")
@@ -115,7 +117,13 @@ public class IdentityController {
         if (authentication == null || !(authentication.getPrincipal() instanceof FinwatchUserPrincipal principal)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An authenticated user is required");
         }
-        return CurrentUserResponse.from(principal);
+        return currentUser(principal);
+    }
+
+    private CurrentUserResponse currentUser(FinwatchUserPrincipal principal) {
+        // Read fresh rather than from the session, because users can change their country.
+        return CurrentUserResponse.from(
+                principal, identityService.residence(principal.userId()).orElse(new Residence(null, null)));
     }
 
     @PostMapping("/verify-email")
@@ -166,7 +174,8 @@ public class IdentityController {
             @jakarta.validation.constraints.NotNull
             @jakarta.validation.constraints.Past LocalDate dateOfBirth,
             boolean termsAccepted,
-            boolean privacyAccepted) {
+            boolean privacyAccepted,
+            @NotBlank @Size(min = 2, max = 2) String countryCode) {
     }
 
     public record LoginRequest(
@@ -216,14 +225,23 @@ public class IdentityController {
     public record MessageResponse(String message) {
     }
 
-    public record CurrentUserResponse(UUID id, UUID tenantId, String email, String displayName, String role) {
-        private static CurrentUserResponse from(FinwatchUserPrincipal principal) {
+    public record CurrentUserResponse(
+            UUID id,
+            UUID tenantId,
+            String email,
+            String displayName,
+            String role,
+            String countryCode,
+            String defaultCurrency) {
+        private static CurrentUserResponse from(FinwatchUserPrincipal principal, Residence residence) {
             return new CurrentUserResponse(
                     principal.userId(),
                     principal.tenantId(),
                     principal.email(),
                     principal.displayName(),
-                    principal.role());
+                    principal.role(),
+                    residence.countryCode(),
+                    residence.currencyCode());
         }
     }
 }

@@ -49,6 +49,10 @@ export function validOpeningBalance(amount: string): boolean {
   return /^-?(?:0|[1-9]\d{0,15})(?:\.\d{1,8})?$/.test(amount);
 }
 
+export function validTransactionAmount(amount: string): boolean {
+  return validOpeningBalance(amount) && !amount.startsWith("-") && !isZeroMoney(amount);
+}
+
 export function withinPasswordByteLimit(password: string): boolean {
   return new TextEncoder().encode(password).length <= 72;
 }

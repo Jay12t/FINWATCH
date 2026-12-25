@@ -12,6 +12,7 @@ public record FinancialAccount(
         AccountType type,
         AccountClass accountClass,
         String providerName,
+        String accountNumberLast4,
         String currency,
         BigDecimal currentBalance,
         AccountStatus status,
@@ -32,6 +33,9 @@ public record FinancialAccount(
         if (providerName != null && providerName.length() > 120) {
             throw new IllegalArgumentException("Provider name must not exceed 120 characters");
         }
+        if (accountNumberLast4 != null && !accountNumberLast4.matches("[0-9]{4}")) {
+            throw new IllegalArgumentException("Only the last four digits of an account number may be kept");
+        }
         if (currency == null || !currency.matches("[A-Z0-9]{3,12}")) {
             throw new IllegalArgumentException("Currency must be 3 to 12 uppercase letters or digits");
         }
@@ -46,6 +50,7 @@ public record FinancialAccount(
             AccountType type,
             AccountClass accountClass,
             String providerName,
+            String accountNumberLast4,
             String currency) {
         if (status == AccountStatus.ARCHIVED) {
             throw new IllegalStateException("Archived accounts cannot be edited");
@@ -53,7 +58,7 @@ public record FinancialAccount(
         return new FinancialAccount(
                 id, tenantId, name, type,
                 accountClass == null ? this.accountClass : accountClass,
-                providerName, currency, currentBalance,
+                providerName, accountNumberLast4, currency, currentBalance,
                 status, includeInTracking, createdAt, updatedAt);
     }
 
@@ -65,7 +70,7 @@ public record FinancialAccount(
             throw new IllegalStateException("Archived accounts cannot be reactivated");
         }
         return new FinancialAccount(
-                id, tenantId, name, type, accountClass, providerName, currency, currentBalance,
+                id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance,
                 newStatus, includeInTracking, createdAt, updatedAt);
     }
 
@@ -74,19 +79,36 @@ public record FinancialAccount(
             throw new IllegalStateException("Archived accounts cannot change tracking");
         }
         return new FinancialAccount(
-                id, tenantId, name, type, accountClass, providerName, currency, currentBalance,
+                id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance,
                 status, included, createdAt, updatedAt);
     }
 
+    public FinancialAccount changeBalance(BigDecimal change) {
+        if (status == AccountStatus.ARCHIVED) {
+            throw new IllegalStateException("Archived accounts cannot change balance");
+        }
+        return new FinancialAccount(
+                id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance.add(change),
+                status, includeInTracking, createdAt, updatedAt);
+    }
+
+    /** Brings a removed account back in use, with the history and balance it had. */
+    public FinancialAccount restore() {
+        if (status != AccountStatus.ARCHIVED) {
+            throw new IllegalStateException("Only removed accounts can be restored");
+        }
+        return new FinancialAccount(
+                id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance,
+                AccountStatus.ACTIVE, true, createdAt, updatedAt);
+    }
+
+    /** Takes the account out of every total and list. Its balance and history are kept. */
     public FinancialAccount archive() {
         if (status == AccountStatus.ARCHIVED) {
             return this;
         }
-        if (currentBalance.signum() != 0) {
-            throw new IllegalStateException("Only zero-balance accounts can be archived");
-        }
         return new FinancialAccount(
-                id, tenantId, name, type, accountClass, providerName, currency, currentBalance,
+                id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance,
                 AccountStatus.ARCHIVED, false, createdAt, updatedAt);
     }
 }

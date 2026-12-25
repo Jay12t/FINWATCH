@@ -4,22 +4,41 @@ import {
   saveCountryOfResidence,
   saveSecurityQuestion,
 } from "../api/authApi";
+import { getCountryServices, type CountryServices } from "../api/countryApi";
 import { Button } from "./Button";
+import { CountrySelect } from "./CountrySelect";
 import { TextField } from "./TextField";
 
-const stages = ["Personal information", "Identity check", "Security", "Complete"];
+const stages = ["Country", "Identity check", "Security", "Complete"];
 const securityQuestions = [
   { id: "first_school", label: "What was the name of your first school?" },
   { id: "first_pet", label: "What was the name of your first pet?" },
   { id: "childhood_city", label: "In what city did you spend most of your childhood?" },
 ];
 
-export function OnboardingPage({ onDone }: { onDone: () => void }) {
+interface OnboardingPageProps {
+  /** The saved country, or null when the user still has to choose one. */
+  countryCode: string | null;
+  signOutError: string;
+  signOutPending: boolean;
+  onCountrySaved: () => Promise<void>;
+  onDone: () => void;
+  onSignOut: () => void;
+}
+
+export function OnboardingPage({
+  countryCode: savedCountryCode,
+  signOutError,
+  signOutPending,
+  onCountrySaved,
+  onDone,
+  onSignOut,
+}: OnboardingPageProps) {
   const [stage, setStage] = useState(0);
-  const [countryCode, setCountryCode] = useState("");
+  const [countryCode, setCountryCode] = useState(savedCountryCode ?? "");
+  const [services, setServices] = useState<CountryServices | null>(null);
   const [questionId, setQuestionId] = useState("");
   const [answer, setAnswer] = useState("");
-  const [profileComplete, setProfileComplete] = useState(false);
   const [securityQuestionConfigured, setSecurityQuestionConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -31,8 +50,6 @@ export function OnboardingPage({ onDone }: { onDone: () => void }) {
     void getOnboardingStatus()
       .then((status) => {
         if (!active) return;
-        setCountryCode(status.countryCode ?? "");
-        setProfileComplete(status.profileComplete);
         setSecurityQuestionConfigured(status.securityQuestionConfigured);
       })
       .catch((requestError: unknown) => {
@@ -46,14 +63,33 @@ export function OnboardingPage({ onDone }: { onDone: () => void }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!savedCountryCode) return;
+    let active = true;
+    setServices(null);
+    getCountryServices(savedCountryCode).then(
+      (loaded) => { if (active) setServices(loaded); },
+      () => undefined, // The identity step then says nothing is available, which is always safe.
+    );
+    return () => {
+      active = false;
+    };
+  }, [savedCountryCode]);
+
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
+    if (!countryCode) {
+      setError("Select your country of residence.");
+      return;
+    }
     setSubmitting(true);
     try {
-      await saveCountryOfResidence(countryCode);
-      setProfileComplete(true);
+      if (countryCode !== savedCountryCode) {
+        await saveCountryOfResidence(countryCode);
+        await onCountrySaved();
+      }
       setStage(1);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not save your profile.");
@@ -88,9 +124,9 @@ export function OnboardingPage({ onDone }: { onDone: () => void }) {
     <main className="onboarding-page">
       <section className="onboarding-card surface-card" aria-labelledby="onboarding-title">
         <p className="auth-kicker">FINWATCH ACCOUNT SETUP</p>
-        <h1 id="onboarding-title">A few optional steps for your account</h1>
+        <h1 id="onboarding-title">Set up your account</h1>
         <p className="auth-description">
-          Email-verified users can use basic FINWATCH features. Profile and security details are only requested for their stated purposes.
+          Your country is required. The other steps are optional.
         </p>
         <ol className="onboarding-progress" aria-label="Onboarding progress">
           {stages.map((label, index) => (
@@ -102,37 +138,35 @@ export function OnboardingPage({ onDone }: { onDone: () => void }) {
 
         {stage === 0 && (
           <section aria-labelledby="profile-stage-title">
-            <h2 id="profile-stage-title">Regional settings</h2>
-            <p>Country is used to inform regional settings and service availability. Enter its two-letter ISO country code.</p>
-            <form className="auth-form" onSubmit={(event) => void saveProfile(event)}>
-              <TextField
-                autoComplete="country"
-                id="country-code"
-                label="Country of residence"
-                maxLength={2}
-                onChange={(event) => setCountryCode(event.target.value.toUpperCase())}
-                placeholder="e.g. GH"
-                required
+            <h2 id="profile-stage-title">Where do you live?</h2>
+            <p>FINWATCH uses your country to suggest your currency and show which services are available to you.</p>
+            <form className="auth-form" noValidate onSubmit={(event) => void saveProfile(event)}>
+              <CountrySelect
+                disabled={submitting}
+                id="onboarding-country"
+                onChange={setCountryCode}
                 value={countryCode}
               />
-              <p className="field-hint">
-                Phone number is not collected because phone-based recovery and security notifications are not yet available.
-                Residential address is not needed for a current FINWATCH feature.
-              </p>
               {error && <p className="form-error-message" role="alert">{error}</p>}
               <Button disabled={submitting} type="submit">{submitting ? "Saving…" : "Save and continue"}</Button>
             </form>
-            <button className="onboarding-skip" onClick={() => setStage(1)} type="button">Skip for now</button>
           </section>
         )}
 
         {stage === 1 && (
           <section aria-labelledby="identity-stage-title">
             <h2 id="identity-stage-title">Identity verification</h2>
-            <p>
-              Email is verified. Identity verification is not currently connected to a real provider, so your status remains pending.
-              FINWATCH does not collect identity documents or biometrics and does not claim you are identity-verified.
-            </p>
+            {services?.identityVerification === "AVAILABLE" ? (
+              <p>Identity verification is being prepared for {services.country.name}. There is nothing to do yet.</p>
+            ) : (
+              <p>
+                Identity verification is currently unavailable{services ? ` in ${services.country.name}` : ""}.
+                You can use FINWATCH without it. Please do not send us identity documents or ID numbers.
+              </p>
+            )}
+            {services?.accountConnections !== "AVAILABLE" && (
+              <p>Connecting a bank or mobile money account is also unavailable for now, so you add accounts yourself.</p>
+            )}
             {error && <p className="form-error-message" role="alert">{error}</p>}
             <div className="onboarding-actions">
               <Button onClick={() => setStage(0)} type="button" variant="secondary">Back</Button>
@@ -200,14 +234,16 @@ export function OnboardingPage({ onDone }: { onDone: () => void }) {
             <h2 id="complete-stage-title">Your account is ready</h2>
             {notice && <p role="status">{notice}</p>}
             <p>
-              Email verification is complete. {profileComplete
-                ? "Your country preference is saved."
-                : "You can add your country later in your onboarding settings."}
-              {" "}Identity verification remains unconfigured until a legitimate provider is selected.
+              Your email is verified and your country is saved. You can change your country in Settings.
             </p>
             <Button onClick={onDone} type="button">Continue to FINWATCH</Button>
           </section>
         )}
+
+        {signOutError && <p className="form-error-message" role="alert">{signOutError}</p>}
+        <button className="onboarding-skip" disabled={signOutPending} onClick={onSignOut} type="button">
+          {signOutPending ? "Signing out…" : "Sign out"}
+        </button>
       </section>
     </main>
   );

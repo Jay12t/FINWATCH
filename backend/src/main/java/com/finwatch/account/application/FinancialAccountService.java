@@ -5,6 +5,7 @@ import com.finwatch.account.domain.AccountClass;
 import com.finwatch.account.domain.AccountType;
 import com.finwatch.account.domain.FinancialAccount;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -33,6 +34,7 @@ public class FinancialAccountService {
             AccountType type,
             AccountClass accountClass,
             String providerName,
+            String accountNumberLast4,
             String currency,
             BigDecimal currentBalance,
             boolean includeInTracking) {
@@ -43,6 +45,7 @@ public class FinancialAccountService {
                 type,
                 accountClass == null ? AccountClass.ASSET : accountClass,
                 normalizeOptional(providerName),
+                normalizeOptional(accountNumberLast4),
                 currency,
                 currentBalance,
                 AccountStatus.ACTIVE,
@@ -71,8 +74,9 @@ public class FinancialAccountService {
             AccountType type,
             AccountClass accountClass,
             String providerName,
+            String accountNumberLast4,
             String currency) {
-        FinancialAccount current = findOwned(tenantId, accountId);
+        FinancialAccount current = lockOwned(tenantId, accountId);
         AccountClass resultingClass = accountClass == null ? current.accountClass() : accountClass;
         if ((!current.currency().equals(currency) || current.accountClass() != resultingClass)
                 && ledgerProvisioner.hasPostedEntries(tenantId, accountId)) {
@@ -82,7 +86,8 @@ public class FinancialAccountService {
         FinancialAccount updated;
         try {
             updated = current.updateDetails(
-                    name.trim(), type, resultingClass, normalizeOptional(providerName), currency);
+                    name.trim(), type, resultingClass, normalizeOptional(providerName),
+                    normalizeOptional(accountNumberLast4), currency);
         } catch (IllegalStateException exception) {
             throw new ConflictException(exception.getMessage());
         }
@@ -90,7 +95,7 @@ public class FinancialAccountService {
     }
 
     public FinancialAccount changeStatus(UUID tenantId, UUID accountId, AccountStatus status) {
-        FinancialAccount current = findOwned(tenantId, accountId);
+        FinancialAccount current = lockOwned(tenantId, accountId);
         FinancialAccount updated;
         try {
             updated = current.changeStatus(status);
@@ -103,7 +108,7 @@ public class FinancialAccountService {
     }
 
     public FinancialAccount changeTracking(UUID tenantId, UUID accountId, boolean included) {
-        FinancialAccount current = findOwned(tenantId, accountId);
+        FinancialAccount current = lockOwned(tenantId, accountId);
         FinancialAccount updated;
         try {
             updated = current.changeTracking(included);
@@ -114,14 +119,33 @@ public class FinancialAccountService {
     }
 
     public void archive(UUID tenantId, UUID accountId) {
-        FinancialAccount current = findOwned(tenantId, accountId);
-        FinancialAccount archived;
+        saveOwned(lockOwned(tenantId, accountId).archive());
+    }
+
+    public FinancialAccount restore(UUID tenantId, UUID accountId) {
+        FinancialAccount current = lockOwned(tenantId, accountId);
         try {
-            archived = current.archive();
+            return saveOwned(current.restore());
         } catch (IllegalStateException exception) {
             throw new ConflictException(exception.getMessage());
         }
-        saveOwned(archived);
+    }
+
+    /** Locks an owned account so that a ledger posting can safely change its balance. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FinancialAccount lockForPosting(UUID tenantId, UUID accountId) {
+        return lockOwned(tenantId, accountId);
+    }
+
+    /** Applies a posted journal's effect to the stored balance, in the same database transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void applyBalanceChange(UUID tenantId, UUID accountId, BigDecimal change) {
+        repository.updateBalance(lockOwned(tenantId, accountId).changeBalance(change));
+    }
+
+    private FinancialAccount lockOwned(UUID tenantId, UUID accountId) {
+        return repository.findByIdAndTenantIdForUpdate(accountId, tenantId)
+                .orElseThrow(AccountNotFoundException::new);
     }
 
     private FinancialAccount findOwned(UUID tenantId, UUID accountId) {

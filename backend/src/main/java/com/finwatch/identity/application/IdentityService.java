@@ -1,6 +1,8 @@
 package com.finwatch.identity.application;
 
+import com.finwatch.country.application.CountryService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
+import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.TokenRecord;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.UserRecord;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.SecurityQuestionRecord;
@@ -26,6 +28,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -45,14 +48,17 @@ public class IdentityService {
     private final JdbcIdentityRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final ObjectProvider<EmailDelivery> emailDelivery;
+    private final CountryService countries;
 
     public IdentityService(
             JdbcIdentityRepository repository,
             PasswordEncoder passwordEncoder,
-            ObjectProvider<EmailDelivery> emailDelivery) {
+            ObjectProvider<EmailDelivery> emailDelivery,
+            CountryService countries) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.emailDelivery = emailDelivery;
+        this.countries = countries;
     }
 
     @Transactional
@@ -63,10 +69,12 @@ public class IdentityService {
             LocalDate dateOfBirth,
             boolean termsAccepted,
             boolean privacyAccepted,
+            String suppliedCountryCode,
             String termsVersion,
             String privacyVersion) {
         validatePassword(password);
         validateRegistrationEligibility(dateOfBirth, termsAccepted, privacyAccepted);
+        String countryCode = countries.requireSelectable(suppliedCountryCode);
         EmailDelivery mailer = requireEmailDelivery();
         String email = normalizeEmail(suppliedEmail);
         if (repository.emailExists(email)) {
@@ -81,12 +89,18 @@ public class IdentityService {
                 displayName.trim(),
                 passwordEncoder.encode(password),
                 dateOfBirth,
+                countryCode,
                 termsVersion,
                 privacyVersion);
         repository.createPersonalTenant(tenantId, displayName.trim() + "'s finances");
         repository.createMembership(UUID.randomUUID(), tenantId, userId);
+        repository.auditCountry(tenantId, userId, null, countryCode);
 
         sendVerificationCode(userId, email, mailer);
+    }
+
+    public Optional<Residence> residence(UUID userId) {
+        return repository.findResidence(userId);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)

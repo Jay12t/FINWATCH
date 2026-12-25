@@ -28,9 +28,39 @@ class BrandedEmailDeliveryTest {
         assertThat(body("text/plain")).contains("042917").contains("expires in 1 minute");
         assertThat(body("text/html"))
                 .contains("042917")
-                .contains("<span style=\"color:#bdbdbd;letter-spacing:-.42em;opacity:.99;text-shadow:2px 0 0 #050505,-2px 0 0 #050505,0 2px 0 #050505,0 -2px 0 #050505,2px 2px 0 #050505,2px -2px 0 #050505,-2px 2px 0 #050505,-2px -2px 0 #050505;\">F</span><span style=\"color:#c5ff45;\">W</span>")
+                .contains("<img src=\"cid:finwatch-logo\"")
                 .doesNotContain("{{")
                 .doesNotContain("Instagram", "Telegram", "Email us");
+    }
+
+    @Test
+    void theRealLogoTravelsInsideEveryEmail() throws Exception {
+        byte[] logo = new org.springframework.core.io.ClassPathResource("email/logo.png").getContentAsByteArray();
+        assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(logo)).getWidth()).isEqualTo(192);
+
+        for (boolean reset : new boolean[] {false, true}) {
+            if (reset) {
+                delivery("", "", "").sendPasswordReset("person@example.test", "reset-token");
+            } else {
+                delivery("", "", "").sendVerification("person@example.test", "042917");
+            }
+            assertThat(body("text/html")).contains("cid:finwatch-logo").contains("alt=\"FW\"");
+            BodyPart image = picture(sender.sent);
+            assertThat(image.getHeader("Content-ID")).containsExactly("<finwatch-logo>");
+            assertThat(image.getDisposition()).isEqualTo(Part.INLINE);
+            assertThat(image.getInputStream().readAllBytes()).isEqualTo(logo);
+        }
+    }
+
+    private static BodyPart picture(Part part) throws Exception {
+        if (part.getContent() instanceof Multipart multipart) {
+            for (int i = 0; i < multipart.getCount(); i++) {
+                BodyPart child = multipart.getBodyPart(i);
+                BodyPart found = child.isMimeType("image/png") ? child : picture(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     @Test
@@ -55,6 +85,27 @@ class BrandedEmailDeliveryTest {
             assertThat(sender.sent.getHeader("From")).containsExactly("FINWATCH <owner@example.test>");
             assertThat(sender.sent.getFrom()).hasSize(1);
         }
+    }
+
+    @Test
+    void everythingThatLooksLikeALinkOpensTheConfiguredSite() throws Exception {
+        EmailDelivery delivery = new SmtpEmailDeliveryConfiguration().emailDelivery(
+                sender, "noreply@example.test", "http://192.0.2.10:5173/", "", "", "");
+
+        delivery.sendPasswordReset("person@example.test", "reset-token");
+        assertThat(links()).containsExactly(
+                "http://192.0.2.10:5173", "http://192.0.2.10:5173",
+                "http://192.0.2.10:5173/reset-password?token=reset-token",
+                "http://192.0.2.10:5173/reset-password?token=reset-token",
+                "http://192.0.2.10:5173");
+        delivery.sendVerification("person@example.test", "042917");
+        assertThat(links()).hasSize(3).containsOnly("http://192.0.2.10:5173");
+        assertThat(body("text/plain")).contains("Open FINWATCH: http://192.0.2.10:5173");
+    }
+
+    private java.util.List<String> links() throws Exception {
+        return java.util.regex.Pattern.compile("href=\"([^\"]*)\"").matcher(body("text/html")).results()
+                .map(match -> match.group(1)).toList();
     }
 
     @Test

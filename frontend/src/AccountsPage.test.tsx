@@ -104,6 +104,39 @@ describe("financial account interactions", () => {
     expect(onOpenTransactions).toHaveBeenCalledWith("account-1");
   });
 
+  it("stacks accounts on a phone and opens one at a time with all its actions", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const second = accountJson({ balance: "20", status: "INACTIVE" })
+      .replace("account-1", "account-2").replace("Primary bank", "Old wallet").replace('"BANK"', '"MOBILE_MONEY"');
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(`[${accountJson()},${second}]`, { status: 200 })));
+    const onOpenTransactions = vi.fn();
+    render(<AccountsPage onOpenTransactions={onOpenTransactions} />);
+
+    const wallet = within(await screen.findByRole("list", { name: "Your accounts" }));
+    const bank = wallet.getByRole("button", { name: /Primary bank.*GHS 1,250\.50000001/ });
+    const old = wallet.getByRole("button", { name: /Old wallet.*Inactive/ });
+    expect(wallet.getAllByRole("button")).toHaveLength(2);
+
+    fireEvent.click(bank);
+    expect(bank.getAttribute("aria-expanded")).toBe("true");
+    expect(wallet.getByText("Included in totals")).toBeTruthy();
+    for (const name of ["Details", "Transactions", "Edit", "Deactivate", "Exclude", "Remove"]) {
+      expect(wallet.getByRole("button", { name })).toBeTruthy();
+    }
+    fireEvent.click(wallet.getByRole("button", { name: "Hide balance of Primary bank" }));
+    expect(bank.textContent).toContain("Balance hidden");
+    expect(bank.textContent).not.toContain("1,250");
+    fireEvent.click(wallet.getByRole("button", { name: "Show balance of Primary bank" }));
+
+    fireEvent.click(old);
+    expect(bank.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(wallet.getByRole("button", { name: "Transactions" }));
+    expect(onOpenTransactions).toHaveBeenCalledWith("account-2");
+    expect(wallet.getByRole("button", { name: "Activate" })).toBeTruthy();
+    fireEvent.click(old);
+    expect(wallet.queryByRole("button", { name: "Details" })).toBeNull();
+  });
+
   it("toggles tracking without removing the account or changing its balance", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(`[${accountJson()}]`, { status: 200 }))

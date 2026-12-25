@@ -139,6 +139,7 @@ export function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [notice, setNotice] = useState("");
+  const [addingTransaction, setAddingTransaction] = useState(false);
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -183,9 +184,10 @@ export function App() {
   useEffect(() => {
     if (sessionLoading || sessionError) return;
     const pathname = path.split("?")[0];
+    const authView = authPaths[pathname];
     if (!user && !authPaths[pathname] && !policyPaths.has(pathname) && pathname !== "/") {
       navigate("/login", true);
-    } else if (user && !user.countryCode && pathname !== "/onboarding") {
+    } else if (user && !user.countryCode && pathname !== "/onboarding" && authView !== "reset-password") {
       navigate("/onboarding", true);
     } else if (user && ["login", "register", "recovery"].includes(authPaths[pathname] ?? "")) {
       navigate("/", true);
@@ -222,7 +224,8 @@ export function App() {
     return <SessionFailure message={sessionError} onRetry={() => void checkSession()} />;
   }
 
-  if (!user) {
+  // A reset link must open its page even in a browser that is already signed in.
+  if (!user || authView === "reset-password") {
     if (policyPaths.has(pathname)) {
       return (
         <PolicyPage
@@ -252,6 +255,7 @@ export function App() {
         sessionNotice={sessionError || notice}
         onNavigate={(nextPath) => navigate(nextPath)}
         onThemeChange={setTheme}
+        onPasswordReset={() => setUser(null)}
         onSignedIn={(currentUser) => {
           setUser(currentUser);
           setNotice("");
@@ -312,6 +316,12 @@ export function App() {
           holderName={user.displayName}
           onOpenAccount={(id) => navigate(`${pathForSection("Accounts")}?account=${encodeURIComponent(id)}`)}
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
+          onAddTransaction={() => {
+            setAddingTransaction(true);
+            navigate(pathForSection("Transactions"));
+          }}
+          onOpenReports={() => navigate(pathForSection("Reports"))}
+          onOpenTransfers={() => navigate(pathForSection("Transfers"))}
           onOpenSavings={() => navigate(pathForSection("Savings"))}
           onOpenTransactions={() => navigate(pathForSection("Transactions"))}
         />
@@ -340,6 +350,8 @@ export function App() {
         <TransactionsPage
           initialAccountId={accountParameter}
           key={accountParameter}
+          onStarted={() => setAddingTransaction(false)}
+          startAdding={addingTransaction}
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
         />
       ) : section === "Transfers" ? (

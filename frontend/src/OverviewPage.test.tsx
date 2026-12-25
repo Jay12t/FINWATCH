@@ -5,6 +5,11 @@ import { OverviewPage } from "./components/OverviewPage";
 import { localDate } from "./utils/dates";
 import { customRange, rangeFor } from "./utils/periods";
 
+// The weekly card loads its own seven days and has its own tests.
+vi.mock("./components/WeekSpending", () => ({
+  WeekSpending: ({ currency }: { currency: string }) => <p>Week in {currency}</p>,
+}));
+
 let dashboardResponse: () => Response;
 let historyItems: unknown[];
 let accounts: unknown[];
@@ -57,7 +62,7 @@ function json(body: unknown, status = 200) {
 }
 
 function show() {
-  const props = { onOpenAccount: vi.fn(), onOpenAccounts: vi.fn(), onOpenTransactions: vi.fn(), onOpenSavings: vi.fn() };
+  const props = { onOpenAccount: vi.fn(), onOpenAccounts: vi.fn(), onOpenReports: vi.fn(), onAddTransaction: vi.fn(), onOpenTransfers: vi.fn(), onOpenTransactions: vi.fn(), onOpenSavings: vi.fn() };
   render(<OverviewPage {...props} />);
   return props;
 }
@@ -202,6 +207,34 @@ describe("overview page", () => {
     dashboardResponse = () => json({ ...dashboard, to: "2026-03-31" });
     fireEvent.change(screen.getByLabelText("Period"), { target: { value: "previousMonth" } });
     expect(await panel.findByText(/today’s balances, not the period above/)).toBeTruthy();
+  });
+
+  it("puts the balance and quick actions first on a phone, with every figure kept", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    accounts = [accountRecord("a1", "Card one")];
+    const props = show();
+    await screen.findByText("Total balance");
+
+    expect(stat("Total balance")).toBe("Total balanceGHS 1,234,567,890,123,456.12345678Now");
+    expect(stat("Income")).toBe("IncomeGHS 500.00");
+    expect(stat("Expenses")).toBe("ExpensesGHS 100.50");
+    expect(stat("Net cash flow")).toContain("GHS 399.50");
+    expect(stat("Saved in goals")).toContain("GHS 80.00");
+    expect(stat("Active accounts")).toContain("2");
+    expect(stat("Active goals")).toContain("4");
+    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).slice(1)).toEqual([
+      "Your accounts", "Recent activity", "2 Mar 2026", "Spending by category", "Balance by account", "Savings goals",
+      "Income and expenses",
+    ]);
+
+    const actions = within(screen.getByRole("group", { name: "Quick actions" }));
+    for (const [name, opened] of [
+      ["Add", props.onAddTransaction], ["Transfer", props.onOpenTransfers],
+      ["Save", props.onOpenSavings], ["Reports", props.onOpenReports],
+    ] as const) {
+      fireEvent.click(actions.getByRole("button", { name }));
+      expect(opened).toHaveBeenCalledOnce();
+    }
   });
 
   it("guides new users without showing any figures", async () => {

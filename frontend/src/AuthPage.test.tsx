@@ -262,6 +262,20 @@ describe("authentication forms", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("opens the home page from the logo on every screen size", () => {
+    const onNavigate = vi.fn();
+    render(
+      <AuthPage
+        view="login" token="" email="" theme="system" sessionNotice=""
+        onNavigate={onNavigate} onThemeChange={vi.fn()} onSignedIn={vi.fn()}
+      />,
+    );
+    const logos = screen.getAllByRole("button", { name: "FINWATCH home" });
+    expect(logos).toHaveLength(2);
+    logos.forEach((logo) => fireEvent.click(logo));
+    expect(onNavigate.mock.calls).toEqual([["/"], ["/"]]);
+  });
+
   it("requires a country before making an API request", async () => {
     const fetchMock = vi.fn();
     stubRegistrationFetch(fetchMock);

@@ -11,10 +11,12 @@ import {
   type TransactionType,
 } from "../api/transactionApi";
 import { formatMoney } from "../utils/money";
+import { useIsPhone } from "../utils/useIsPhone";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
+import { PhoneTransactionList } from "./PhoneTransactionList";
 import { TransactionForm } from "./TransactionForm";
 import { TransactionRow, typeLabels } from "./TransactionRow";
 
@@ -35,10 +37,14 @@ function messageFrom(error: unknown): string {
 interface TransactionsPageProps {
   /** Shows only this account's history to begin with. */
   initialAccountId?: string;
+  /** Opens the form at once, for a shortcut on another page. */
+  startAdding?: boolean;
+  onStarted?: () => void;
   onOpenAccounts: () => void;
 }
 
-export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: TransactionsPageProps) {
+export function TransactionsPage({ initialAccountId = "", startAdding = false, onStarted, onOpenAccounts }: TransactionsPageProps) {
+  const isPhone = useIsPhone();
   const [data, setData] = useState<PageData | null>(null);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -47,10 +53,13 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
   const [type, setType] = useState<TransactionType | "">("");
   const [page, setPage] = useState(0);
   const [refreshCount, setRefreshCount] = useState(0);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [reversingId, setReversingId] = useState("");
   // Retrying a reversal reuses its key, so an unclear network failure cannot be applied twice.
   const reversalKeys = useRef(new Map<string, string>());
+
+  // The shortcut counts once: coming back later must not open the form again.
+  useEffect(() => onStarted?.(), []);
 
   const refresh = () => setRefreshCount((count) => count + 1);
 
@@ -106,14 +115,28 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
     setAdding(true);
   }
 
+  function chooseType(next: TransactionType | "") {
+    setType(next);
+    setPage(0);
+  }
+
+  const addButton = activeAccounts.length > 0 && (
+    <Button aria-label="Add transaction" onClick={openForm}>
+      <Icon name="plus" size={17} /> {isPhone ? "Add" : "Add transaction"}
+    </Button>
+  );
+  const typeChoices: [TransactionType | "", string][] = [
+    ["", "All types"], ...(Object.entries(typeLabels) as [TransactionType, string][]),
+  ];
+
   return (
-    <section className="accounts-page" aria-label="Transactions">
-      <div className="accounts-toolbar">
-        <p className="accounts-description">Saved transactions are never edited. Reverse one to correct it.</p>
-        {activeAccounts.length > 0 && (
-          <Button onClick={openForm}><Icon name="plus" size={17} /> Add transaction</Button>
-        )}
-      </div>
+    <section className="accounts-page transactions-page" aria-label="Transactions">
+      {!isPhone && (
+        <div className="accounts-toolbar">
+          <p className="accounts-description">Saved transactions are never edited. Reverse one to correct it.</p>
+          {addButton}
+        </div>
+      )}
 
       {actionError && <p className="accounts-message accounts-error" role="alert">{actionError}</p>}
       {notice && <p className="accounts-message accounts-success" role="status">{notice}</p>}
@@ -157,24 +180,29 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
                 ))}
               </select>
             </div>
-            <div className="form-field">
-              <label className="field-label" htmlFor="filter-type">Type</label>
-              <select
-                className="select-control"
-                id="filter-type"
-                onChange={(event) => {
-                  setType(event.target.value as TransactionType | "");
-                  setPage(0);
-                }}
-                value={type}
-              >
-                <option value="">All types</option>
-                {Object.entries(typeLabels).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
-            </div>
+            {isPhone ? addButton : (
+              <div className="form-field">
+                <label className="field-label" htmlFor="filter-type">Type</label>
+                <select
+                  className="select-control"
+                  id="filter-type"
+                  onChange={(event) => chooseType(event.target.value as TransactionType | "")}
+                  value={type}
+                >
+                  {typeChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
+            )}
           </div>
+          {isPhone && (
+            <div aria-label="Type" className="phone-chips" role="group">
+              {typeChoices.map(([value, label]) => (
+                <button aria-pressed={type === value} key={value} onClick={() => chooseType(value)} type="button">
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {data.history.items.length === 0 ? (
             <EmptyState
@@ -183,6 +211,13 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
                 ? "Try another account or type."
                 : "Record money you received or spent, and it will appear here."}
               kind="Transactions"
+            />
+          ) : isPhone ? (
+            <PhoneTransactionList
+              busy={reversingId !== ""}
+              label="Transaction history"
+              onReverse={(transaction) => void reverse(transaction)}
+              transactions={data.history.items}
             />
           ) : (
             <ul className="transaction-list surface-card" aria-label="Transaction history">
@@ -213,7 +248,7 @@ export function TransactionsPage({ initialAccountId = "", onOpenAccounts }: Tran
         </>
       )}
 
-      {adding && data && (
+      {adding && data && activeAccounts.length > 0 && (
         <TransactionForm
           accounts={activeAccounts}
           categories={data.categories}

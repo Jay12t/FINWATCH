@@ -91,7 +91,14 @@ describe("FINWATCH application shell", () => {
     });
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: /Know where you stand/ })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /Know where your money goes/ })).toBeTruthy();
+    const wallet = screen.getByRole("button", { name: /all in one place/ });
+    fireEvent.click(wallet);
+    expect(wallet.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(wallet);
+    expect(wallet.getAttribute("aria-pressed")).toBe("false");
+    // The wallet is only a picture: no amounts, card numbers or company names may appear.
+    expect(document.body.textContent).not.toMatch(/\d|[$₵€£]|stripe|paypal|wise/i);
     expect(screen.queryByText(/GH₵\s?24,680\.50/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Create your account" }));
 
@@ -124,7 +131,7 @@ describe("FINWATCH application shell", () => {
     });
     render(<App />);
 
-    await screen.findByRole("heading", { name: /Know where you stand/ });
+    await screen.findByRole("heading", { name: /Know where your money goes/ });
     fireEvent.click(screen.getByLabelText("Appearance options"));
     const themeMenu = screen.getByRole("group", { name: "Appearance theme" });
     fireEvent.click(within(themeMenu).getByRole("button", { name: "Light" }));
@@ -189,7 +196,7 @@ describe("FINWATCH application shell", () => {
     render(<App />);
 
     expect(screen.getByText("Opening…")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: /Know where you stand/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Know where your money goes/ })).toBeNull();
     await arrive("/api/v1/auth/me");
     expect(screen.getByText("Loading your overview…")).toBeTruthy();
     await arrive("/api/v1/dashboard");
@@ -202,6 +209,35 @@ describe("FINWATCH application shell", () => {
     // A page that needs no data opens at once.
     fireEvent.click(within(screen.getByLabelText("Main navigation")).getByRole("button", { name: "Investments" }));
     expect(loader()).toBeNull();
+  });
+
+  it.each(["GH", null])("opens a reset link while signed in and signs out after the change (country %s)", async (countryCode) => {
+    const usual = fetchMock.getMockImplementation() as typeof fetch;
+    let sent = "";
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/me")) return new Response(JSON.stringify({ ...sessionUser, countryCode }));
+      if (url.includes("/api/v1/auth/csrf")) return new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}');
+      if (url.endsWith("/password-reset/challenge")) return new Response('{"securityQuestion":null}');
+      if (url.endsWith("/password-reset")) {
+        sent = String(init?.body);
+        return new Response(null, { status: 204 });
+      }
+      return usual(input);
+    });
+    window.history.replaceState(null, "", "/reset-password?token=from-email");
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Choose a new password" })).toBeTruthy();
+    await act(async () => undefined);
+    expect(window.location.pathname).toBe("/reset-password");
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "a-new-long-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Go to sign in" }));
+
+    expect(JSON.parse(sent)).toMatchObject({ token: "from-email", newPassword: "a-new-long-password" });
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/login");
   });
 
   it("navigates to sections and marks the active destination", async () => {
@@ -267,6 +303,82 @@ describe("FINWATCH application shell", () => {
       ...within(screen.getByRole("navigation", { name: "More navigation" })).getAllByRole("button"),
     ].map((button) => button.textContent);
     for (const link of document.querySelectorAll(".nav-item")) expect(reachable).toContain(link.getAttribute("aria-label"));
+  });
+
+  it("slides one shared indicator to the current page on clicks, back and forward", async () => {
+    const order = ["Overview", "Accounts", "Transactions", "Savings", "Transfers", "Reports", "Insights", "Settings"];
+    const top = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function read(this: HTMLElement) {
+      return order.indexOf(this.getAttribute("aria-label") ?? "") * 50;
+    });
+    try {
+      await renderApp();
+      const sidebar = screen.getByLabelText("Main navigation");
+      const first = document.querySelector(".sidebar .nav-indicator");
+      const expectOn = (section: string) => {
+        const indicators = document.querySelectorAll<HTMLElement>(".sidebar .nav-indicator");
+        expect(indicators).toHaveLength(1);
+        expect(indicators[0]).toBe(first); // The same element moves, which is what lets it slide.
+        expect(indicators[0].style.transform).toBe(`translate(0px, ${order.indexOf(section) * 50}px)`);
+        expect([...document.querySelectorAll(".nav-item-active")].map((item) => item.getAttribute("aria-label")))
+          .toEqual([section]);
+        expect(document.querySelector('.nav-item[aria-current="page"]')?.getAttribute("aria-label")).toBe(section);
+      };
+      const travel = async (step: () => void) => {
+        await act(async () => {
+          const arrived = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+          step();
+          await arrived;
+        });
+      };
+
+      expectOn("Overview");
+      for (const section of order.slice(1)) {
+        fireEvent.click(within(sidebar).getByRole("button", { name: section }));
+        expectOn(section);
+      }
+      await travel(() => window.history.back());
+      expectOn("Insights");
+      await travel(() => window.history.back());
+      expectOn("Reports");
+      await travel(() => window.history.forward());
+      expectOn("Insights");
+    } finally {
+      top.mockRestore();
+    }
+  });
+
+  it("slides the phone menu's indicator, and rests on More for pages inside it", async () => {
+    const order = ["Overview", "Accounts", "Transactions", "More"];
+    const left = vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function read(this: HTMLElement) {
+      return order.indexOf(this.textContent ?? "") * 90;
+    });
+    try {
+      await renderApp();
+      const menu = screen.getByRole("navigation", { name: "Primary navigation" });
+      const indicator = menu.querySelector<HTMLElement>(".nav-indicator");
+      const expectOn = (item: string) => {
+        expect(menu.querySelectorAll(".nav-indicator")).toHaveLength(1);
+        expect(menu.querySelector(".nav-indicator")).toBe(indicator);
+        expect(indicator?.style.transform).toBe(`translate(${order.indexOf(item) * 90}px, 0px)`);
+        expect([...menu.querySelectorAll(".mobile-nav-active")].map((button) => button.textContent)).toEqual([item]);
+      };
+      const tap = (name: string) => fireEvent.click(within(menu).getByRole("button", { name }));
+
+      expectOn("Overview");
+      tap("Accounts");
+      expectOn("Accounts");
+      tap("Transactions");
+      expectOn("Transactions");
+      tap("More");
+      expectOn("Transactions"); // Opening the list does not change the page.
+      fireEvent.click(within(screen.getByRole("navigation", { name: "More navigation" }))
+        .getByRole("button", { name: "Reports" }));
+      expectOn("More");
+      tap("Overview");
+      expectOn("Overview");
+    } finally {
+      left.mockRestore();
+    }
   });
 
   it("collapses and expands the desktop sidebar", async () => {

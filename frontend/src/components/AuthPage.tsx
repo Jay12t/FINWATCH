@@ -52,6 +52,8 @@ interface AuthPageProps {
   onNavigate: (path: string) => void;
   onThemeChange: (theme: ThemePreference) => void;
   onSignedIn: (user: CurrentUser) => void;
+  /** The server ends every session of the account once its password changes. */
+  onPasswordReset?: () => void;
 }
 
 function messageFrom(error: unknown): string {
@@ -79,6 +81,7 @@ export function AuthPage({
   onNavigate,
   onThemeChange,
   onSignedIn,
+  onPasswordReset,
 }: AuthPageProps) {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState(initialEmail);
@@ -207,6 +210,7 @@ export function AuthPage({
         setSuccess("Email verified. You can now sign in.");
       } else {
         await resetPassword(token, password, securityAnswer || undefined);
+        onPasswordReset?.();
         setSuccess("Password updated. You can now sign in.");
         setPassword("");
         setSecurityAnswer("");
@@ -221,7 +225,7 @@ export function AuthPage({
   return (
     <main className="auth-page">
       <section className="auth-aside" aria-label="FINWATCH">
-        <button className="auth-brand" type="button" onClick={() => onNavigate("/login")}>
+        <button aria-label="FINWATCH home" className="auth-brand" type="button" onClick={() => onNavigate("/")}>
           <BrandMark />
           <span>FINWATCH<span className="brand-dot">.</span></span>
         </button>
@@ -239,10 +243,10 @@ export function AuthPage({
         <div className="auth-theme-slot">
           <ThemeControl theme={theme} onThemeChange={onThemeChange} />
         </div>
-        <div className="auth-mobile-brand">
+        <button aria-label="FINWATCH home" className="auth-mobile-brand" onClick={() => onNavigate("/")} type="button">
           <BrandMark />
           <span>FINWATCH<span className="brand-dot">.</span></span>
-        </div>
+        </button>
         <div className="auth-card">
           {sessionNotice && <p className="auth-session-notice" role="status">{sessionNotice}</p>}
           <h2 id="auth-title">{copy.title}</h2>

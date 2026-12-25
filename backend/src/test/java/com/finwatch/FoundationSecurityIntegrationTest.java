@@ -63,6 +63,9 @@ class FoundationSecurityIntegrationTest {
     private com.finwatch.identity.infrastructure.JdbcAccountEraser accountEraser;
 
     @MockBean
+    private com.finwatch.activity.application.ActivityRepository activityRepository;
+
+    @MockBean
     private com.finwatch.country.application.CountryRepository countryRepository;
 
     @Autowired

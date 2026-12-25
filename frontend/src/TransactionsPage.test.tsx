@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TransactionsPage } from "./components/TransactionsPage";
+import { localDate } from "./utils/dates";
 import { validTransactionAmount } from "./utils/money";
 
 type Handler = (request: { url: URL; init: RequestInit }) => Response | Promise<Response>;
@@ -85,6 +86,20 @@ describe("transactions page", () => {
 
     expect(openAccounts).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Add transaction" })).toBeNull();
+  });
+
+  it("opens the form at once for a shortcut, and only that one time", async () => {
+    const onStarted = vi.fn();
+    render(<TransactionsPage onOpenAccounts={vi.fn()} onStarted={onStarted} startAdding />);
+    expect(await screen.findByRole("dialog", { name: "Add a transaction" })).toBeTruthy();
+    expect(onStarted).toHaveBeenCalledOnce();
+  });
+
+  it("does not open the form when there is no account to use", async () => {
+    handlers["GET /api/v1/accounts"] = () => json([]);
+    render(<TransactionsPage onOpenAccounts={vi.fn()} startAdding />);
+    expect(await screen.findByRole("button", { name: "Go to accounts" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows exact amounts, direction and details", async () => {
@@ -250,6 +265,43 @@ describe("transactions page", () => {
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "account-1" } });
     fireEvent.change(screen.getByLabelText("Type"), { target: { value: "EXPENSE" } });
     await waitFor(() => expect(lastQuery()).toBe("page=0&size=25&accountId=account-1&type=EXPENSE"));
+  });
+
+  it("groups records by day on a phone and keeps every detail and action", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    handlers["GET /api/v1/transactions"] = history([
+      { ...expense, id: "today", description: "Lunch", occurredOn: localDate() },
+      { ...expense, id: "today-2", description: "Taxi", occurredOn: localDate(), reversedByTransactionId: "x", reversible: false },
+      { ...expense, id: "yesterday", description: "Pay", occurredOn: localDate(-1), type: "INCOME", direction: "IN", categoryName: null },
+      expense,
+    ]);
+    handlers["POST /api/v1/transactions/transaction-1/reversal"] = () => json({ ...expense, id: "r", type: "REVERSAL" }, 201);
+    render(<TransactionsPage onOpenAccounts={vi.fn()} />);
+
+    const list = within(await screen.findByRole("group", { name: "Transaction history" }));
+    expect(list.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Today", "Yesterday", "14 Mar 2026"]);
+    expect(within(list.getByRole("region", { name: "Today" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(list.getByRole("button", { name: /^Taxi ?Reversed/ })).toBeTruthy();
+    expect(list.getByRole("button", { name: /^Pay ?Income ?\+GHS/ })).toBeTruthy();
+    expect(list.queryByRole("button", { name: /^Reverse / })).toBeNull();
+
+    const record = list.getByRole("button", { name: /^Groceries ?Food ?−GHS 1,234,567,890,123,456\.12345678/ });
+    fireEvent.click(record);
+    expect(record.getAttribute("aria-expanded")).toBe("true");
+    expect(list.getByText("Primary bank")).toBeTruthy();
+    fireEvent.click(list.getByRole("button", { name: "Reverse Groceries" }));
+    expect(await screen.findByText("Transaction reversed.")).toBeTruthy();
+
+    fireEvent.click(list.getByRole("button", { name: /^Taxi/ }));
+    expect(list.queryByRole("button", { name: /^Reverse / })).toBeNull();
+
+    const types = within(screen.getByRole("group", { name: "Type" }));
+    expect(types.getAllByRole("button")).toHaveLength(6);
+    fireEvent.click(types.getByRole("button", { name: "Income" }));
+    await waitFor(() => expect(sent("GET", "/api/v1/transactions").at(-1)?.url.searchParams.get("type")).toBe("INCOME"));
+    expect(types.getAllByRole("button", { pressed: true }).map((chip) => chip.textContent)).toEqual(["Income"]);
+    expect(screen.getAllByRole("button", { name: "Add transaction" })).toHaveLength(1);
   });
 
   it("starts with one account's history when opened from its card", async () => {

@@ -16,12 +16,14 @@ import {
 import { ApiError } from "../api/client";
 import { accountTypeLabels } from "../utils/accountLabels";
 import { formatMoney, validOpeningBalance } from "../utils/money";
+import { useIsPhone } from "../utils/useIsPhone";
 import { AccountCard } from "./AccountCard";
 import { AccountDetailsCard } from "./AccountDetailsCard";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
+import { PhoneWallet } from "./PhoneWallet";
 import { TextField } from "./TextField";
 
 function messageFrom(error: unknown): string {
@@ -44,6 +46,7 @@ export function AccountsPage({
   initialAccountId = "",
   onOpenTransactions = () => undefined,
 }: AccountsPageProps) {
+  const isPhone = useIsPhone();
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -125,17 +128,77 @@ export function AccountsPage({
     void changeAccount(account, () => archiveAccount(account.id), "Account removed. You can restore it below.");
   }
 
+  const actionsFor = (account: FinancialAccount) => (
+    <div className="account-actions">
+      <Button
+        onClick={() => setDetailsId(account.id)}
+        type="button"
+        variant="primary"
+      >
+        Details
+      </Button>
+      <Button onClick={() => onOpenTransactions(account.id)} type="button" variant="secondary">
+        Transactions
+      </Button>
+      <Button
+        onClick={() => {
+          setActionError("");
+          setNotice("");
+          setEditing(account);
+          setCreating(false);
+        }}
+        type="button"
+        variant="secondary"
+      >
+        Edit
+      </Button>
+      <Button
+        disabled={busyAccountId === account.id}
+        onClick={() => void changeAccount(
+          account,
+          () => setAccountStatus(account.id, account.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"),
+          account.status === "ACTIVE" ? "Account deactivated." : "Account activated.",
+        )}
+        type="button"
+        variant="secondary"
+      >
+        {account.status === "ACTIVE" ? "Deactivate" : "Activate"}
+      </Button>
+      <Button
+        disabled={busyAccountId === account.id}
+        onClick={() => void changeAccount(
+          account,
+          () => setAccountTracking(account.id, !account.includeInTracking),
+          account.includeInTracking ? "Account excluded from tracking." : "Account included in tracking.",
+        )}
+        type="button"
+        variant="quiet"
+      >
+        {account.includeInTracking ? "Exclude" : "Include"}
+      </Button>
+      <Button
+        className="button-remove"
+        disabled={busyAccountId === account.id}
+        onClick={() => confirmRemoval(account)}
+        type="button"
+        variant="quiet"
+      >
+        Remove
+      </Button>
+    </div>
+  );
+
   return (
-    <section className="accounts-page" aria-label="Financial accounts">
+    <section className="accounts-page financial-accounts-page" aria-label="Financial accounts">
       <div className="accounts-toolbar">
         <p className="accounts-description">Manually recorded accounts are kept separate by currency.</p>
-        <Button onClick={() => {
+        <Button aria-label="Add account" onClick={() => {
           setActionError("");
           setNotice("");
           setCreating(true);
           setEditing(null);
         }}>
-          <Icon name="plus" size={17} /> Add account
+          <Icon name="plus" size={17} /> {isPhone ? "Add" : "Add account"}
         </Button>
       </div>
 
@@ -156,6 +219,8 @@ export function AccountsPage({
         >
           <Button onClick={() => setCreating(true)}><Icon name="plus" size={17} /> {removed.length === 0 ? "Add your first account" : "Add an account"}</Button>
         </EmptyState>
+      ) : isPhone ? (
+        <PhoneWallet accounts={current}>{actionsFor}</PhoneWallet>
       ) : (
         <div className="account-grid">
           {current.map((account) => (
@@ -166,63 +231,7 @@ export function AccountsPage({
                   {account.includeInTracking ? "Included in tracking" : "Excluded from tracking"}
                 </span>
               </p>
-              <div className="account-actions">
-                <Button
-                  onClick={() => setDetailsId(account.id)}
-                  type="button"
-                  variant="primary"
-                >
-                  Details
-                </Button>
-                <Button onClick={() => onOpenTransactions(account.id)} type="button" variant="secondary">
-                  Transactions
-                </Button>
-                <Button
-                  onClick={() => {
-                    setActionError("");
-                    setNotice("");
-                    setEditing(account);
-                    setCreating(false);
-                  }}
-                  type="button"
-                  variant="secondary"
-                >
-                  Edit
-                </Button>
-                <Button
-                  disabled={busyAccountId === account.id}
-                  onClick={() => void changeAccount(
-                    account,
-                    () => setAccountStatus(account.id, account.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"),
-                    account.status === "ACTIVE" ? "Account deactivated." : "Account activated.",
-                  )}
-                  type="button"
-                  variant="secondary"
-                >
-                  {account.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                </Button>
-                <Button
-                  disabled={busyAccountId === account.id}
-                  onClick={() => void changeAccount(
-                    account,
-                    () => setAccountTracking(account.id, !account.includeInTracking),
-                    account.includeInTracking ? "Account excluded from tracking." : "Account included in tracking.",
-                  )}
-                  type="button"
-                  variant="quiet"
-                >
-                  {account.includeInTracking ? "Exclude" : "Include"}
-                </Button>
-                <Button
-                  className="button-remove"
-                  disabled={busyAccountId === account.id}
-                  onClick={() => confirmRemoval(account)}
-                  type="button"
-                  variant="quiet"
-                >
-                  Remove
-                </Button>
-              </div>
+              {actionsFor(account)}
             </AccountCard>
           ))}
         </div>

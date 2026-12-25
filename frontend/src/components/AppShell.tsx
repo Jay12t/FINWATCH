@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CurrentUser } from "../api/authApi";
+import { useSlidingIndicator } from "../utils/useSlidingIndicator";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icon";
+import { NavArrow } from "./NavArrow";
 import { ProfileMenu } from "./ProfileMenu";
 import { Sidebar, type AppSection } from "./Sidebar";
 import { ThemeControl, type ThemePreference } from "./ThemeControl";
@@ -36,6 +38,8 @@ export function AppShell({
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const bottomNav = useRef<HTMLElement>(null);
+  const indicator = useSlidingIndicator(bottomNav, ".mobile-nav-active", activeSection);
 
   useEffect(() => {
     function closeOverlays(event: KeyboardEvent) {
@@ -91,7 +95,8 @@ export function AppShell({
         </main>
       </div>
 
-      <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+      <nav aria-label="Primary navigation" className="mobile-bottom-nav" ref={bottomNav}>
+        {indicator && <span aria-hidden="true" className="nav-indicator" style={indicator} />}
         {mobileSections.map((section) => (
           <button
             className={`mobile-nav-item${activeSection === section ? " mobile-nav-active" : ""}`}
@@ -101,6 +106,7 @@ export function AppShell({
           >
             <Icon name={iconForSection(section)} size={19} />
             <span>{section}</span>
+            <NavArrow />
           </button>
         ))}
         <button
@@ -111,6 +117,7 @@ export function AppShell({
         >
           <Icon name="more" size={19} />
           <span>More</span>
+          <NavArrow />
         </button>
       </nav>
 

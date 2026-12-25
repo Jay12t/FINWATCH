@@ -7,11 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Renders FINWATCH emails. Styles are inline and the logo is text, because mail clients
- * commonly strip stylesheets and block images. In the logo, negative letter spacing pulls the W
- * under the F, and the opacity value makes the F paint on top because clients strip positioning. The dark shadow outlines the F.
+ * Renders FINWATCH emails. Styles are inline because mail clients commonly strip stylesheets. The
+ * logo travels inside the message, so it shows even where pictures from the internet are blocked.
  */
 final class BrandedEmailTemplate {
+    static final String LOGO_ID = "finwatch-logo";
+    static final String LOGO_FILE = "email/logo.png";
     private static final String FONT = "font-family:Manrope,'Segoe UI',Helvetica,Arial,sans-serif;";
     private static final String PARAGRAPH =
             "<p style=\"margin:0 0 20px;font-size:15px;line-height:24px;color:#404040;\">%s</p>";
@@ -30,8 +31,8 @@ final class BrandedEmailTemplate {
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;{{font}}">
             <tr><td bgcolor="#171717" style="padding:24px 32px;border-radius:16px 16px 0 0;">
             <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-            <td width="48" height="48" align="center" valign="middle" bgcolor="#050505" style="border:1px solid #373737;border-radius:12px;font-size:30px;line-height:48px;white-space:nowrap;font-weight:800;"><span style="color:#bdbdbd;letter-spacing:-.42em;opacity:.99;text-shadow:2px 0 0 #050505,-2px 0 0 #050505,0 2px 0 #050505,0 -2px 0 #050505,2px 2px 0 #050505,2px -2px 0 #050505,-2px 2px 0 #050505,-2px -2px 0 #050505;">F</span><span style="color:#c5ff45;">W</span></td>
-            <td style="padding-left:14px;font-size:18px;font-weight:800;letter-spacing:.5px;color:#ffffff;">FINWATCH<span style="color:#c5ff45;">.</span></td>
+            <td width="48"><a href="{{site}}" style="text-decoration:none;"><img src="cid:{{logo}}" width="48" height="48" alt="FW" style="display:block;border:0;border-radius:12px;"></a></td>
+            <td style="padding-left:14px;font-size:18px;font-weight:800;letter-spacing:.5px;color:#ffffff;"><a href="{{site}}" style="color:#ffffff;text-decoration:none;">FINWATCH<span style="color:#c5ff45;">.</span></a></td>
             </tr></table>
             </td></tr>
             <tr><td bgcolor="#ffffff" style="padding:36px 32px 16px;">
@@ -49,9 +50,11 @@ final class BrandedEmailTemplate {
             </html>
             """;
 
+    private final String siteUrl;
     private final Links links;
 
-    BrandedEmailTemplate(Links links) {
+    BrandedEmailTemplate(String siteUrl, Links links) {
+        this.siteUrl = siteUrl;
         this.links = links;
     }
 
@@ -80,7 +83,7 @@ final class BrandedEmailTemplate {
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr>
                 <td bgcolor="#c5ff45" style="border-radius:12px;"><a href="{{url}}" style="display:inline-block;padding:14px 28px;font-size:15px;font-weight:700;color:#111111;text-decoration:none;">Reset password</a></td>
                 </tr></table>
-                <p style="margin:0 0 20px;font-size:13px;line-height:20px;color:#555555;">If the button does not work, open this link:<br><a href="{{url}}" style="color:#176b3b;word-break:break-all;">{{url}}</a></p>
+                <p style="margin:0 0 20px;font-size:13px;line-height:20px;color:#555555;">If the button does not work, open this link:<br><a href="{{url}}" style="color:#111111;word-break:break-all;">{{url}}</a></p>
                 """.replace("{{url}}", safeUrl)
                 + PARAGRAPH.formatted("This link expires in 30 minutes. If you did not ask for this, "
                         + "ignore this email and your password will stay the same.");
@@ -92,17 +95,21 @@ final class BrandedEmailTemplate {
     private Content render(String title, String preheader, String content, String text) {
         List<String> html = new ArrayList<>();
         StringBuilder plain = new StringBuilder(text).append("\n\nFINWATCH");
-        for (Link link : links.configured()) {
-            html.add("<a href=\"%s\" style=\"color:#176b3b;font-weight:700;text-decoration:none;\">%s</a>".formatted(
+        List<Link> footer = new ArrayList<>(List.of(new Link("Open FINWATCH", siteUrl)));
+        footer.addAll(links.configured());
+        for (Link link : footer) {
+            html.add("<a href=\"%s\" style=\"color:#111111;font-weight:700;text-decoration:underline;\">%s</a>".formatted(
                     HtmlUtils.htmlEscape(link.url(), StandardCharsets.UTF_8.name()), link.label()));
             plain.append('\n').append(link.label()).append(": ").append(link.url());
         }
-        String linkRow = html.isEmpty() ? "" : "<p style=\"margin:0 0 12px;font-size:13px;\">"
+        String linkRow = "<p style=\"margin:0 0 12px;font-size:13px;\">"
                 + String.join(" &nbsp;&middot;&nbsp; ", html) + "</p>\n";
         return new Content(plain.toString(), LAYOUT
                 .replace("{{font}}", FONT)
                 .replace("{{title}}", title)
                 .replace("{{preheader}}", preheader)
+                .replace("{{site}}", HtmlUtils.htmlEscape(siteUrl, StandardCharsets.UTF_8.name()))
+                .replace("{{logo}}", LOGO_ID)
                 .replace("{{links}}", linkRow)
                 .replace("{{content}}", content));
     }

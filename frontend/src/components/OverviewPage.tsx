@@ -10,13 +10,17 @@ import { listTransactions, type Transaction } from "../api/transactionApi";
 import { formatDate, localDate } from "../utils/dates";
 import { formatMoney, isZeroMoney } from "../utils/money";
 import { customRange, periodLabels, rangeFor, type Period } from "../utils/periods";
+import { useIsPhone } from "../utils/useIsPhone";
 import { AccountCard } from "./AccountCard";
 import { BarList } from "./BarList";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { IncomeExpenseChart } from "./IncomeExpenseChart";
+import { PhoneBalance } from "./PhoneBalance";
+import { PhoneTransactionList } from "./PhoneTransactionList";
 import { TextField } from "./TextField";
 import { TransactionRow } from "./TransactionRow";
+import { WeekSpending } from "./WeekSpending";
 import { Loading } from "./Loading";
 
 const recentCount = 6;
@@ -25,6 +29,9 @@ const cardCount = 3;
 interface OverviewPageProps {
   holderName?: string;
   onOpenAccount: (accountId: string) => void;
+  onAddTransaction: () => void;
+  onOpenReports: () => void;
+  onOpenTransfers: () => void;
   onOpenAccounts: () => void;
   onOpenTransactions: () => void;
   onOpenSavings: () => void;
@@ -35,8 +42,12 @@ export function OverviewPage({
   onOpenAccount,
   onOpenAccounts,
   onOpenTransactions,
+  onAddTransaction,
+  onOpenReports,
   onOpenSavings,
+  onOpenTransfers,
 }: OverviewPageProps) {
+  const isPhone = useIsPhone();
   const [period, setPeriod] = useState<Period>("last30");
   const [range, setRange] = useState<DateRange>(() => rangeFor("last30"));
   const [customFrom, setCustomFrom] = useState("");
@@ -108,8 +119,53 @@ export function OverviewPage({
   const cards = data?.accounts.filter((account) =>
     account.includeInTracking && account.currency === summary?.currency) ?? [];
 
+  const accountsPanel = cards.length > 0 && (
+      <Panel
+        action={<Button onClick={onOpenAccounts} variant="secondary">View all accounts</Button>}
+        title="Your accounts"
+      >
+        {dashboard?.to && dashboard.to !== localDate() && (
+          <p className="overview-empty">These cards show today’s balances, not the period above.</p>
+        )}
+        <div className="account-grid">
+          {cards.slice(0, cardCount).map((account) => (
+            <AccountCard account={account} holderName={holderName} key={account.id}>
+              <div className="account-actions">
+                <Button
+                  aria-label={`Details of ${account.name}`}
+                  onClick={() => onOpenAccount(account.id)}
+                  type="button"
+                  variant="secondary"
+                >
+                  Details
+                </Button>
+              </div>
+            </AccountCard>
+          ))}
+        </div>
+      </Panel>
+    );
+  const recentPanel = (
+    <Panel
+      action={<Button onClick={onOpenTransactions} variant="secondary">View all transactions</Button>}
+      title="Recent activity"
+    >
+      {!data?.recent.length ? (
+        <p className="overview-empty">No transactions in this period.</p>
+      ) : isPhone ? (
+        <PhoneTransactionList label="Recent transactions" transactions={data.recent} />
+      ) : (
+        <ul className="overview-recent" aria-label="Recent transactions">
+          {data.recent.map((transaction) => (
+            <TransactionRow key={`${transaction.id}:${transaction.accountId}`} transaction={transaction} />
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+
   return (
-    <section className="accounts-page" aria-label="Financial overview">
+    <section className="accounts-page overview-page" aria-label="Financial overview">
       <div className="overview-filters">
         <div className="form-field">
           <label className="field-label" htmlFor="overview-period">Period</label>
@@ -181,67 +237,47 @@ export function OverviewPage({
             {dashboard.currencies.length > 1 && ". Each currency is shown on its own and never added to another."}
           </p>
           {summary ? (
-            <OverviewFigures dashboard={dashboard} onOpenSavings={onOpenSavings} summary={summary} />
+            <OverviewFigures
+              accountsPanel={accountsPanel}
+              dashboard={dashboard}
+              onAddTransaction={onAddTransaction}
+              onOpenReports={onOpenReports}
+              onOpenSavings={onOpenSavings}
+              onOpenTransfers={onOpenTransfers}
+              recentPanel={recentPanel}
+              summary={summary}
+            />
           ) : (
-            <EmptyState
-              title="No tracked accounts"
-              description="All your accounts are excluded from tracking. Include one to see its figures here."
-              kind="Overview"
-            >
-              <Button onClick={onOpenAccounts}>Go to accounts</Button>
-            </EmptyState>
+            <>
+              <EmptyState
+                title="No tracked accounts"
+                description="All your accounts are excluded from tracking. Include one to see its figures here."
+                kind="Overview"
+              >
+                <Button onClick={onOpenAccounts}>Go to accounts</Button>
+              </EmptyState>
+              {recentPanel}
+            </>
           )}
-          {cards.length > 0 && (
-            <Panel
-              action={<Button onClick={onOpenAccounts} variant="secondary">View all accounts</Button>}
-              title="Your accounts"
-            >
-              {dashboard.to && dashboard.to !== localDate() && (
-                <p className="overview-empty">These cards show today’s balances, not the period above.</p>
-              )}
-              <div className="account-grid">
-                {cards.slice(0, cardCount).map((account) => (
-                  <AccountCard account={account} holderName={holderName} key={account.id}>
-                    <div className="account-actions">
-                      <Button
-                        aria-label={`Details of ${account.name}`}
-                        onClick={() => onOpenAccount(account.id)}
-                        type="button"
-                        variant="secondary"
-                      >
-                        Details
-                      </Button>
-                    </div>
-                  </AccountCard>
-                ))}
-              </div>
-            </Panel>
-          )}
-          <Panel
-            action={<Button onClick={onOpenTransactions} variant="secondary">View all transactions</Button>}
-            title="Recent activity"
-          >
-            {data.recent.length === 0 ? (
-              <p className="overview-empty">No transactions in this period.</p>
-            ) : (
-              <ul className="overview-recent" aria-label="Recent transactions">
-                {data.recent.map((transaction) => (
-                  <TransactionRow key={`${transaction.id}:${transaction.accountId}`} transaction={transaction} />
-                ))}
-              </ul>
-            )}
-          </Panel>
         </div>
       )}
     </section>
   );
 }
 
-function OverviewFigures({ dashboard, summary, onOpenSavings }: {
+function OverviewFigures({
+  accountsPanel, dashboard, recentPanel, summary, onAddTransaction, onOpenReports, onOpenSavings, onOpenTransfers,
+}: {
+  accountsPanel: ReactNode;
   dashboard: Dashboard;
+  recentPanel: ReactNode;
+  onAddTransaction: () => void;
+  onOpenReports: () => void;
+  onOpenTransfers: () => void;
   summary: CurrencySummary;
   onOpenSavings: () => void;
 }) {
+  const isPhone = useIsPhone();
   const money = (amount: string) => formatMoney(amount, summary.currency);
   const asOf = dashboard.to ? `On ${formatDate(dashboard.to)}` : "Now";
   const goals = dashboard.goals.filter((goal) => goal.currency === summary.currency);
@@ -249,6 +285,106 @@ function OverviewFigures({ dashboard, summary, onOpenSavings }: {
   const largestBalance = Math.max(0, ...summary.accounts.map((account) => Math.abs(Number(account.balance))));
   const hasFlows = !isZeroMoney(summary.income) || !isZeroMoney(summary.expenses);
   const excluded = dashboard.excludedAccounts;
+
+  const chart = (
+    <Panel title="Income and expenses">
+      {hasFlows
+        ? <IncomeExpenseChart key={`${dashboard.from}:${dashboard.to}:${summary.currency}`} summary={summary} />
+        : <p className="overview-empty">No income or expenses in this period.</p>}
+    </Panel>
+  );
+  const week = <WeekSpending currency={summary.currency} key={summary.currency} onOpenReports={onOpenReports} />;
+  const breakdowns = (
+    <>
+      <Panel title="Spending by category">
+        {summary.spending.length === 0 ? (
+          <p className="overview-empty">No expenses in this period.</p>
+        ) : (
+          <BarList
+            items={summary.spending.map((item) => ({
+              id: item.categoryId ?? "none",
+              name: item.categoryName ?? "No category",
+              value: money(item.amount),
+              note: `${item.percent}% of expenses`,
+              length: (Number(item.amount) / largestExpense) * 100,
+            }))}
+            label="Spending by category"
+          />
+        )}
+      </Panel>
+      <Panel title="Balance by account">
+        {summary.accounts.length === 0 ? (
+          <p className="overview-empty">You had no {summary.currency} accounts in this period.</p>
+        ) : (
+          <BarList
+            items={summary.accounts.map((account) => ({
+              id: account.id,
+              name: account.name,
+              value: money(account.balance),
+              note: account.percent !== null
+                ? `${account.percent}% of money held`
+                : isZeroMoney(account.balance) ? "Empty" : "Owed or overdrawn",
+              length: largestBalance === 0 ? 0 : (Math.abs(Number(account.balance)) / largestBalance) * 100,
+              negative: account.balance.startsWith("-"),
+            }))}
+            label="Balance by account"
+          />
+        )}
+      </Panel>
+      <Panel
+        action={<Button onClick={onOpenSavings} variant="secondary">View savings</Button>}
+        title="Savings goals"
+      >
+        {goals.length === 0 ? (
+          <p className="overview-empty">No open {summary.currency} goals in this period.</p>
+        ) : (
+          <BarList
+            items={goals.map((goal) => ({
+              id: goal.id,
+              name: goal.name,
+              value: `${goal.percentComplete}%`,
+              note: `${money(goal.savedAmount)} of ${money(goal.targetAmount)}${goal.status === "PAUSED" ? " · Paused" : ""}`,
+              length: Number(goal.percentComplete),
+            }))}
+            label="Savings goals progress"
+          />
+        )}
+      </Panel>
+    </>
+  );
+  const smallStats = (
+    <>
+      <Stat label="Net cash flow" note="Income less expenses" value={money(summary.netCashFlow)} />
+      <Stat label="Saved in goals" note={asOf} value={money(summary.saved)} />
+      <Stat
+        label="Active accounts"
+        note={excluded > 0 ? `${excluded} excluded from tracking` : "Now, in all currencies"}
+        value={String(dashboard.activeAccounts)}
+      />
+      <Stat label="Active goals" note="Now, in all currencies" value={String(dashboard.activeGoals)} />
+    </>
+  );
+
+  if (isPhone) {
+    return (
+      <>
+        <PhoneBalance
+          note={asOf}
+          onAdd={onAddTransaction}
+          onReports={onOpenReports}
+          onSave={onOpenSavings}
+          onTransfer={onOpenTransfers}
+          summary={summary}
+        />
+        {accountsPanel}
+        {week}
+        {recentPanel}
+        <div className="overview-columns">{breakdowns}</div>
+        {chart}
+        <dl className="overview-stats">{smallStats}</dl>
+      </>
+    );
+  }
 
   return (
     <>
@@ -258,78 +394,17 @@ function OverviewFigures({ dashboard, summary, onOpenSavings }: {
           : <Stat label="Total balance" note={`No ${summary.currency} accounts tracked by then`} value="—" />}
         <Stat label="Income" note="In this period" value={money(summary.income)} />
         <Stat label="Expenses" note="In this period" value={money(summary.expenses)} />
-        <Stat label="Net cash flow" note="Income less expenses" value={money(summary.netCashFlow)} />
-        <Stat label="Saved in goals" note={asOf} value={money(summary.saved)} />
-        <Stat
-          label="Active accounts"
-          note={excluded > 0 ? `${excluded} excluded from tracking` : "Now, in all currencies"}
-          value={String(dashboard.activeAccounts)}
-        />
-        <Stat label="Active goals" note="Now, in all currencies" value={String(dashboard.activeGoals)} />
+        {smallStats}
       </dl>
 
-      <Panel title="Income and expenses">
-        {hasFlows
-          ? <IncomeExpenseChart key={`${dashboard.from}:${dashboard.to}:${summary.currency}`} summary={summary} />
-          : <p className="overview-empty">No income or expenses in this period.</p>}
-      </Panel>
-
-      <div className="overview-columns">
-        <Panel title="Spending by category">
-          {summary.spending.length === 0 ? (
-            <p className="overview-empty">No expenses in this period.</p>
-          ) : (
-            <BarList
-              items={summary.spending.map((item) => ({
-                id: item.categoryId ?? "none",
-                name: item.categoryName ?? "No category",
-                value: money(item.amount),
-                note: `${item.percent}% of expenses`,
-                length: (Number(item.amount) / largestExpense) * 100,
-              }))}
-              label="Spending by category"
-            />
-          )}
-        </Panel>
-        <Panel title="Balance by account">
-          {summary.accounts.length === 0 ? (
-            <p className="overview-empty">You had no {summary.currency} accounts in this period.</p>
-          ) : (
-            <BarList
-              items={summary.accounts.map((account) => ({
-                id: account.id,
-                name: account.name,
-                value: money(account.balance),
-                note: account.percent !== null
-                  ? `${account.percent}% of money held`
-                  : isZeroMoney(account.balance) ? "Empty" : "Owed or overdrawn",
-                length: largestBalance === 0 ? 0 : (Math.abs(Number(account.balance)) / largestBalance) * 100,
-                negative: account.balance.startsWith("-"),
-              }))}
-              label="Balance by account"
-            />
-          )}
-        </Panel>
-        <Panel
-          action={<Button onClick={onOpenSavings} variant="secondary">View savings</Button>}
-          title="Savings goals"
-        >
-          {goals.length === 0 ? (
-            <p className="overview-empty">No open {summary.currency} goals in this period.</p>
-          ) : (
-            <BarList
-              items={goals.map((goal) => ({
-                id: goal.id,
-                name: goal.name,
-                value: `${goal.percentComplete}%`,
-                note: `${money(goal.savedAmount)} of ${money(goal.targetAmount)}${goal.status === "PAUSED" ? " · Paused" : ""}`,
-                length: Number(goal.percentComplete),
-              }))}
-              label="Savings goals progress"
-            />
-          )}
-        </Panel>
+      <div className="overview-lead">
+        {chart}
+        {week}
       </div>
+
+      <div className="overview-columns">{breakdowns}</div>
+      {accountsPanel}
+      {recentPanel}
     </>
   );
 }

@@ -40,7 +40,7 @@ export function maskedNumber(account: FinancialAccount): string | null {
   return account.accountNumberLast4 && `•••• ${account.accountNumberLast4}`;
 }
 
-function changedOn(value: string): string {
+export function changedOn(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
@@ -124,7 +124,7 @@ export function AccountCardFace({
   );
 }
 
-function Covered() {
+export function Covered() {
   return <><span aria-hidden="true">••••••</span><span className="sr-only">Balance hidden</span></>;
 }
 

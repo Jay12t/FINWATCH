@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -79,9 +80,12 @@ public class SmtpEmailDeliveryConfiguration {
             @Value("${finwatch.email.links.instagram:}") String instagramUrl,
             @Value("${finwatch.email.links.telegram:}") String telegramUrl,
             @Value("${finwatch.email.links.contact:}") String contactEmail) {
+        // Without this, a trailing slash in the setting would make "//reset-password" links.
+        String siteUrl = frontendUrl.trim().replaceAll("/+$", "");
         BrandedEmailTemplate template = new BrandedEmailTemplate(
+                siteUrl,
                 new BrandedEmailTemplate.Links(instagramUrl, telegramUrl, contactEmail));
-        return new SmtpEmailDelivery(sender, from, frontendUrl, template);
+        return new SmtpEmailDelivery(sender, from, siteUrl, template);
     }
 
     private record SmtpEmailDelivery(
@@ -107,6 +111,7 @@ public class SmtpEmailDeliveryConfiguration {
                 helper.setTo(email);
                 helper.setSubject(subject);
                 helper.setText(content.text(), content.html());
+                helper.addInline(BrandedEmailTemplate.LOGO_ID, new ClassPathResource(BrandedEmailTemplate.LOGO_FILE), "image/png");
             });
         }
     }

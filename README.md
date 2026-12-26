@@ -9,8 +9,49 @@ and no bank or mobile money provider is connected. Every account and balance is 
 > **Repository access:** this repository is private. GitHub shows "404" for every page in it,
 > including the documents linked below, unless you are signed in to an account that has access.
 
+## How to open FINWATCH
+
+You cannot use the app from GitHub. GitHub only stores the code, and FINWATCH runs on your own computer.
+
+**First time on this computer?** Follow the [setup guide](docs/development/setup-guide.md) once, then
+come back here.
+
+### On your computer
+
+1. Open **Docker Desktop** and wait until it says it is running.
+2. Open PowerShell in the FINWATCH folder and run:
+
+   ```powershell
+   docker compose up -d
+   ```
+
+3. Wait about a minute, then type this address into your browser: `http://localhost:5173`
+4. Sign in, or create an account.
+
+### On your phone
+
+1. Connect the phone to the same Wi-Fi as the computer.
+2. On the computer, run `ipconfig` in PowerShell and find the **IPv4 Address**. It looks like
+   `192.168.1.20`.
+3. On the phone, type `http://`, then that number, then `:5173`. For example:
+   `http://192.168.1.20:5173`
+
+### If it does not open
+
+| What you see | What to do |
+|---|---|
+| The page does not load | Check that Docker Desktop is running, then repeat step 2 |
+| It opens on the computer but not the phone | Check both use the same Wi-Fi, and look up the IPv4 address again because it can change |
+| "We can't connect right now" | Wait a minute for FINWATCH to finish starting, then try again |
+
+The computer must stay on while you use FINWATCH, on the phone too. People outside your Wi-Fi cannot
+open it, because it is not on the internet yet.
+
+**The rest of this page is for developers.** You do not need it to use the app.
+
 ## Contents
 
+- [How to open FINWATCH](#how-to-open-finwatch)
 - [Features and implementation status](#features-and-implementation-status)
 - [Technology stack](#technology-stack)
 - [Architecture](#architecture)

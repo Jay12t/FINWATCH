@@ -14,6 +14,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.tsx"],
+    setupFiles: ["./src/testSetup.ts"],
     pool: "threads",
     maxWorkers: 1,
   },

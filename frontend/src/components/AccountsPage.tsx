@@ -14,7 +14,7 @@ import {
   type FinancialAccount,
 } from "../api/accountApi";
 import { ApiError } from "../api/client";
-import { listConnections, type Approval, type Connection } from "../api/connectionApi";
+import { listConnections, listInstitutions, type Approval, type Connection } from "../api/connectionApi";
 import { getCountryServices, type Institution } from "../api/countryApi";
 import { accountTypeLabels } from "../utils/accountLabels";
 import { addMoney, formatMoney, validOpeningBalance } from "../utils/money";
@@ -70,6 +70,7 @@ export function AccountsPage({
   const [creating, setCreating] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState("");
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [comingSoon, setComingSoon] = useState(false);
   // An institution's code to approve it again, or empty to choose one.
   const [connecting, setConnecting] = useState<string | null>(null);
 
@@ -87,6 +88,20 @@ export function AccountsPage({
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // The label goes away by itself once the server reports an institution that works.
+  useEffect(() => {
+    let current = true;
+    listInstitutions().then(
+      (list) => {
+        if (current) setComingSoon(!list.some((item) => item.status === "ACTIVE"));
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
   }, []);
 
   const reloadConnections = useCallback(async () => {
@@ -230,6 +245,7 @@ export function AccountsPage({
         <div className="accounts-toolbar-actions">
           <Button onClick={() => setConnecting("")} type="button" variant="secondary">
             {isPhone ? "Connect" : "Connect a bank or mobile money"}
+            {comingSoon && <span className="connect-status">{isPhone ? "Soon" : "Coming soon"}</span>}
           </Button>
           <Button aria-label="Add account" onClick={startAdding}>
             <Icon name="plus" size={17} /> {isPhone ? "Add" : "Add account"}

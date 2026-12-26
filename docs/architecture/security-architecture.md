@@ -46,7 +46,8 @@ accepted and stores their versions, but it cannot prove that anyone read them.
 
 ## Invite-only sign-up
 
-- `FINWATCH_INVITE_CODE` sets one shared code that people need to join. It must have at least 10 characters.
+- `FINWATCH_INVITE_CODE` sets one shared code that people need to join. It must have at least 5 characters.
+  It only decides who may join, and opens nobody's records.
 - The online setup does not start until a code, or the word `open`, is chosen.
 - A wrong code counts towards the limit for emails, so guessing stops after 20 tries an hour from one address.
 - `FINWATCH_MAX_PEOPLE` limits how many people can join. Only someone with the code learns that it is full, and

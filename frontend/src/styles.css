@@ -7188,6 +7188,59 @@ body::before {
   line-height: 1.6;
 }
 
+.connect-about {
+  gap: 20px;
+}
+
+.connect-about section {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+
+.connect-about h3,
+.connect-about summary {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.connect-about summary {
+  cursor: pointer;
+}
+
+.connect-about section :is(p, ol, ul) {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.connect-about section :is(ol, ul) {
+  padding-left: 20px;
+}
+
+.connect-about .connect-standing {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connect-standing li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+  font-size: 13px;
+}
+
 .connect-group {
   display: grid;
   gap: 8px;
@@ -7328,4 +7381,15 @@ body::before {
   margin: 0;
   color: var(--danger);
   font-size: 12px;
+}
+
+/* The "Soon" label makes the buttons wider, so the sentence sits above them on a phone. */
+@media (max-width: 720px) {
+  .financial-accounts-page .accounts-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .financial-accounts-page .accounts-toolbar .accounts-description {
+    flex: 1 0 100%;
+  }
 }

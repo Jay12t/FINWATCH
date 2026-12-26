@@ -48,8 +48,9 @@ class RegistrationGateTest {
 
     @Test
     void aCodeThatIsEasyToGuessIsRefusedAtTheStart() {
-        assertThatThrownBy(() -> new RegistrationGate(repository, "test123", 10))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("at least 10")
-                .hasMessageNotContaining("TEST123");
+        assertThatThrownBy(() -> new RegistrationGate(repository, "kob4", 10))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("at least 5")
+                .hasMessageNotContaining("KOB4");
+        assertThat(new RegistrationGate(repository, "kob42", 10).invitationRequired()).isTrue();
     }
 }

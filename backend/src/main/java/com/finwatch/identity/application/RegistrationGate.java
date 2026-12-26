@@ -13,7 +13,8 @@ import java.util.Locale;
 /** Decides who may join: anyone, or only people with the invitation code, up to a number of people. */
 @Component
 public class RegistrationGate {
-    static final int SHORTEST_CODE = 10;
+    /** Short is enough: AttemptLimiter allows 20 tries an hour from one address, and max-people caps the rest. */
+    static final int SHORTEST_CODE = 5;
 
     private final JdbcIdentityRepository repository;
     private final String code;

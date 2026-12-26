@@ -41,8 +41,8 @@ finwatch:
     # Nobody new can join once this many people have. 0 means no limit.
     max-people: ${FINWATCH_MAX_PEOPLE:0}
   legal:
-    terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-25}
-    privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-26-2}
+    terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-26}
+    privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-26-3}
   # Encrypts provider tokens, written as name:key with a 32-byte key in Base64. Nothing can be connected without it.
   provider-token-keys: ${FINWATCH_PROVIDER_TOKEN_KEYS:}
   news:

@@ -5726,6 +5726,79 @@ body::before {
   gap: 14px;
 }
 
+/* The policies inside the sign-up window: only the text scrolls, so the button stays in view. */
+.account-form-backdrop:not(.form-page) .policy-agreement.account-form-dialog {
+  display: flex;
+  width: min(100%, 620px);
+  max-height: 88vh;
+  max-height: 88dvh;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.policy-agreement .account-form-heading {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.policy-agreement-progress {
+  flex: 0 0 auto;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.policy-agreement-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.policy-agreement-text.policy-card {
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 6px 18px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+}
+
+.policy-agreement-text article {
+  display: grid;
+  gap: 22px;
+}
+
+.policy-agreement-text h3,
+.policy-agreement-text h4 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+.policy-agreement-text h3 {
+  font-size: 20px;
+}
+
+.policy-agreement-text h4 {
+  font-size: 15px;
+}
+
+.policy-agreement-hint {
+  margin: 12px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
 .settings-policies {
   display: flex;
   justify-content: center;

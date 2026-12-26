@@ -16,6 +16,7 @@ import { BrandMark } from "./BrandMark";
 import { Button } from "./Button";
 import { CountrySelect } from "./CountrySelect";
 import { Icon } from "./Icon";
+import { PolicyAgreement } from "./PolicyAgreement";
 import { TextField } from "./TextField";
 import { ThemeControl, type ThemePreference } from "./ThemeControl";
 import { withinPasswordByteLimit } from "../utils/money";
@@ -96,6 +97,7 @@ export function AuthPage({
   /** "unknown" also shows the field, so that a failed check cannot lock out someone who has a code. */
   const [invitation, setInvitation] = useState<"checking" | "needed" | "not-needed" | "unknown">("checking");
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [readingPolicies, setReadingPolicies] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [securityAnswer, setSecurityAnswer] = useState("");
   const [securityQuestion, setSecurityQuestion] = useState("");
@@ -151,8 +153,8 @@ export function AuthPage({
     setSuccess("");
     setNotice("");
 
-    if ((view === "register" || view === "reset-password") && password.length < 12) {
-      setError("Use a password with at least 12 characters.");
+    if ((view === "register" || view === "reset-password") && password.length < 8) {
+      setError("Use a password with at least 8 characters.");
       return;
     }
     if ((view === "register" || view === "reset-password") && !withinPasswordByteLimit(password)) {
@@ -378,11 +380,11 @@ export function AuthPage({
                   autoComplete={view === "login" ? "current-password" : "new-password"}
                   id="password"
                   hint={view === "register" || view === "reset-password"
-                    ? "At least 12 characters; maximum 72 UTF-8 bytes."
+                    ? "At least 8 characters. A few words together work well."
                     : undefined}
                   label={view === "reset-password" ? "New password" : "Password"}
                   maxLength={1024}
-                  minLength={view === "login" ? undefined : 12}
+                  minLength={view === "login" ? undefined : 8}
                   onChange={(event) => setPassword(event.target.value)}
                   required
                   type="password"
@@ -404,15 +406,28 @@ export function AuthPage({
                   <label className="auth-consent">
                     <input
                       checked={consentAccepted}
-                      onChange={(event) => setConsentAccepted(event.target.checked)}
+                      onChange={() => {
+                        // Ticking it opens the policies; agreeing at the end of them is what ticks it.
+                        if (consentAccepted) setConsentAccepted(false);
+                        else setReadingPolicies(true);
+                      }}
                       type="checkbox"
                     />
                     <span>
                       I agree to the <a href={import.meta.env.VITE_TERMS_URL || "/terms"} rel="noreferrer" target="_blank">Terms of Service</a>
                       {" "}and acknowledge the <a href={import.meta.env.VITE_PRIVACY_URL || "/privacy"} rel="noreferrer" target="_blank">Privacy Policy</a>.
-                      Both are drafts for now.
+                      Tick the box to read them.
                     </span>
                   </label>
+                  {readingPolicies && (
+                    <PolicyAgreement
+                      onAgree={() => {
+                        setConsentAccepted(true);
+                        setReadingPolicies(false);
+                      }}
+                      onClose={() => setReadingPolicies(false)}
+                    />
+                  )}
                 </>
               )}
               {view === "verify-email" && !token && (
@@ -464,6 +479,7 @@ export function AuthPage({
               <Button
                 className="auth-submit"
                 disabled={submitting
+                  || (view === "register" && !consentAccepted)
                   || (view === "verify-email" && !token && !email.trim())
                   || (view === "reset-password" && !token)}
                 type="submit"

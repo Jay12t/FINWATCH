@@ -63,12 +63,31 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
         title: "Keeping your account safe",
         body: [
           [
-            "Choose a strong password that you do not use anywhere else, and keep it private.",
+            "Choose a password of at least 8 characters that you do not use anywhere else, and keep it private. A few words together work well.",
             "Do not share the codes we email to you.",
             "Sign out when you use a phone or computer that other people use.",
             "If you think someone else has got in, reset your password straight away.",
           ],
           "FINWATCH will never ask for your bank password, card PIN or mobile money PIN. Do not type them anywhere in the app, including in descriptions and references.",
+        ],
+      },
+      {
+        title: "Safety measures in place",
+        body: [
+          "This is what FINWATCH does today to protect your account:",
+          [
+            "Passwords are scrambled before they are saved, so we cannot read them. Common passwords are refused and, when you join, so are ones made from your own name or email.",
+            "You confirm your email with a six-digit code. It works for one minute and allows three tries.",
+            "After five wrong passwords from the same place, signing in from there is paused for up to 15 minutes.",
+            "You can add a passkey and sign in with your face, fingerprint or device PIN. These never leave your device.",
+            "Settings shows recent sign-ins and wrong passwords, so you can spot anything unusual.",
+            "Changing or resetting your password signs out your other devices.",
+            "A password reset link works once and ends after 30 minutes. You can add a security question to protect it further.",
+            "The online site uses a secure connection (https), and its database cannot be reached from the internet.",
+            "The online site saves a backup copy every day.",
+            "While FINWATCH is being tested, you need an invitation code to join the online site.",
+          ],
+          "These measures lower the risk but cannot remove it. We may improve or change them as FINWATCH grows.",
         ],
       },
       {
@@ -203,6 +222,7 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
         body: [
           "We use a small number of outside services:",
           [
+            "Microsoft Azure runs the server for the online site. Your records are stored on it, in South Africa.",
             "Google Gmail sends our emails, so it handles your email address and the message.",
             "Google Fonts supplies the lettering. Your browser fetches it from Google, which can see your internet address when it does.",
           ],
@@ -224,13 +244,14 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
       {
         title: "How we protect it",
         body: [
-          "Passwords and security answers are scrambled, each person's records are kept apart, and pages with your records need you to sign in. No system is perfectly safe, so a strong password of your own matters too.",
+          "Passwords and security answers are scrambled, each person's records are kept apart, and pages with your records need you to sign in. The online site uses a secure connection (https).",
+          "The Terms of Service list the other safety measures. No system is perfectly safe, so a strong password of your own matters too.",
         ],
       },
       {
         title: "How long we keep it",
         body: [
-          "We keep your information while you have an account. When you delete the account, your profile, accounts, transactions, categories and goals are erased from the live system. Backup copies made earlier may keep them until those backups are removed.",
+          "We keep your information while you have an account. When you delete the account, your profile, accounts, transactions, categories and goals are erased from the live system. Daily backup copies of the online site may keep them for about a week longer.",
           "Sign-ins and wrong passwords are kept for 90 days, and older ones are erased the next time you sign in. Changes to your password and passkeys are kept until you delete your account.",
           "An account you remove from your list is hidden, not erased. Its records stay until you delete your FINWATCH account.",
           "If you answer the question about why you are leaving, we keep the answer without your name or anything linking it to you.",
@@ -261,7 +282,7 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
       {
         title: "Still to be added",
         body: [
-          "Before FINWATCH opens to the public, this page will also say who is legally responsible for your information, how to contact them, where it is stored and how to make a complaint.",
+          "Before FINWATCH opens to the public, this page will also say who is legally responsible for your information, how to contact them and how to make a complaint.",
         ],
       },
     ],

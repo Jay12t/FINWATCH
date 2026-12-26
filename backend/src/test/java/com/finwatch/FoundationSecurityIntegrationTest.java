@@ -136,10 +136,11 @@ class FoundationSecurityIntegrationTest {
     }
 
     @Test
-    void registrationRequiresAPasswordOfAtLeastTwelveCharacters() throws Exception {
-        assertThat(registrationStatus("elevenchars")).isEqualTo(400);
-        // Twelve characters pass validation and reach email delivery, which is disabled in this test.
-        assertThat(registrationStatus("twelve-chars")).isEqualTo(503);
+    void registrationRequiresAPasswordOfAtLeastEightCharacters() throws Exception {
+        assertThat(registrationStatus("seven-7")).isEqualTo(400);
+        // Eight characters pass validation and reach email delivery, which is disabled in this test.
+        assertThat(registrationStatus("eight-88")).isEqualTo(503);
+        assertThat(registrationStatus("password")).isEqualTo(400);
     }
 
     @Test

@@ -210,7 +210,7 @@ public class IdentityController {
     public record RegisterRequest(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(min = 1, max = 80) String displayName,
-            @NotBlank @Size(min = 12, max = 1024) String password,
+            @NotBlank @Size(min = 8, max = 1024) String password,
             @jakarta.validation.constraints.NotNull
             @jakarta.validation.constraints.Past LocalDate dateOfBirth,
             boolean termsAccepted,
@@ -229,7 +229,7 @@ public class IdentityController {
 
     public record ChangePasswordRequest(
             @NotBlank @Size(max = 1024) String currentPassword,
-            @NotBlank @Size(min = 12, max = 1024) String newPassword) {
+            @NotBlank @Size(min = 8, max = 1024) String newPassword) {
     }
 
     public record EmailRequest(@NotBlank @Email @Size(max = 254) String email) {
@@ -261,7 +261,7 @@ public class IdentityController {
 
     public record ResetPasswordRequest(
             @NotBlank @Size(max = 128) String token,
-            @NotBlank @Size(min = 12, max = 1024) String newPassword,
+            @NotBlank @Size(min = 8, max = 1024) String newPassword,
             @Size(max = 200) String securityAnswer) {
     }
 

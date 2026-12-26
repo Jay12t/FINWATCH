@@ -27,7 +27,7 @@ This is a review of the project by its developers, not an independent security t
 
 ### 1. Sign-in and account security
 
-- **Built:** passkeys, BCrypt passwords of at least 12 characters, email verification, single-use recovery links,
+- **Built:** passkeys, BCrypt passwords of at least 8 characters, email verification, single-use recovery links,
   sign-in and email limits, CSRF protection, a new session ID at sign-in, protected cookies, and older
   sessions ended after a password reset.
 - **Partly built:** limits and sessions are kept in memory. A restart signs everyone out and clears the

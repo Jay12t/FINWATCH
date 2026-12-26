@@ -21,7 +21,7 @@ Defined in `SecurityConfiguration`:
 
 | Item | Rule |
 |---|---|
-| Password | At least 12 characters and at most 72 bytes; stored with BCrypt at strength 12 |
+| Password | At least 8 characters and at most 72 bytes, with common passwords refused; stored with BCrypt at strength 12 |
 | Verification code | Six digits, valid for 1 minute, 3 attempts, BCrypt hash |
 | Resending a code | After 60 seconds, at most 5 in an hour |
 | Recovery link | Valid for 30 minutes, used once, stored as a SHA-256 hash |
@@ -34,6 +34,15 @@ the account exists.
 
 Registering an email that already exists gives the same answer as a new one, and recovery does not
 say whether an address is known.
+
+Common passwords are refused in `CommonPasswords`: well-known words with digits or symbols added, keyboard runs,
+and digits alone. At sign-up the person's own name and email are refused too.
+
+## Agreeing to the policies
+
+At sign-up the Terms and the Privacy Policy open in one window. "I agree" can be pressed only after scrolling to
+the end, and "Create account" only after agreeing. The page enforces the scrolling. The server checks that both were
+accepted and stores their versions, but it cannot prove that anyone read them.
 
 ## Invite-only sign-up
 

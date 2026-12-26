@@ -51,18 +51,21 @@ public class IdentityService {
     private final PasswordEncoder passwordEncoder;
     private final ObjectProvider<EmailDelivery> emailDelivery;
     private final CountryService countries;
+    private final SignInHistory history;
 
     public IdentityService(
             JdbcIdentityRepository repository,
             JdbcPasskeyRepository passkeys,
             PasswordEncoder passwordEncoder,
             ObjectProvider<EmailDelivery> emailDelivery,
-            CountryService countries) {
+            CountryService countries,
+            SignInHistory history) {
         this.repository = repository;
         this.passkeys = passkeys;
         this.passwordEncoder = passwordEncoder;
         this.emailDelivery = emailDelivery;
         this.countries = countries;
+        this.history = history;
     }
 
     @Transactional
@@ -229,6 +232,7 @@ public class IdentityService {
         repository.updatePassword(record.userId(), passwordEncoder.encode(newPassword));
         // Someone may be recovering from a break-in, so no other way in survives.
         passkeys.removeAll(record.userId());
+        history.record(record.userId(), SignInHistory.Action.PASSWORD_RESET);
     }
 
     /** Ends every other session, because it raises the person's credential version. */
@@ -246,6 +250,7 @@ public class IdentityService {
                     HttpStatus.BAD_REQUEST, "Choose a password that is different from the current one.");
         }
         repository.updatePassword(userId, passwordEncoder.encode(newPassword));
+        history.record(userId, SignInHistory.Action.PASSWORD_CHANGED);
     }
 
     @Transactional

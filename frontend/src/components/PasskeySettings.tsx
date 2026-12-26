@@ -22,7 +22,7 @@ function thisDevice(): string {
   return /Mac/.test(agent) ? "Mac" : "This device";
 }
 
-export function PasskeySettings() {
+export function PasskeySettings({ onChanged }: { onChanged: () => void }) {
   const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState("");
@@ -52,6 +52,7 @@ export function PasskeySettings() {
     try {
       await removePasskey(passkey.id);
       setNotice(`${passkey.name} removed. Your device may still list it; you can delete it there too.`);
+      onChanged();
       await load();
     } catch (failure) {
       setError(messageFrom(failure));
@@ -111,6 +112,7 @@ export function PasskeySettings() {
           onAdded={(name) => {
             setAdding(false);
             setNotice(`${name} can now sign you in.`);
+            onChanged();
             void load();
           }}
           onClose={() => setAdding(false)}

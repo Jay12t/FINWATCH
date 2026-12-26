@@ -226,13 +226,6 @@ public class JdbcIdentityRepository {
                 (Object) bytes(userId));
     }
 
-    public void auditPasskey(UUID tenantId, UUID userId, String action) {
-        jdbcTemplate.update(
-                "INSERT INTO identity_audit_events (id, tenant_id, user_id, action, details) "
-                        + "VALUES (?, ?, ?, ?, JSON_OBJECT())",
-                bytes(UUID.randomUUID()), bytes(tenantId), bytes(userId), action);
-    }
-
     /** Locks the user so that simultaneous country changes are recorded in order. */
     public Optional<String> lockCountryCode(UUID userId) {
         return jdbcTemplate.query(

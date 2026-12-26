@@ -65,6 +65,7 @@ public class PasskeyService {
     private final JdbcIdentityRepository identities;
     private final UserDetailsService users;
     private final PasswordEncoder passwordEncoder;
+    private final SignInHistory history;
     private final Webauthn4JRelyingPartyOperations webAuthn;
     private final ObjectMapper json = JsonMapper.builder()
             .addModule(new WebauthnJackson2Module())
@@ -76,6 +77,7 @@ public class PasskeyService {
             JdbcIdentityRepository identities,
             UserDetailsService users,
             PasswordEncoder passwordEncoder,
+            SignInHistory history,
             @Value("${finwatch.passkeys.domain}") String configuredDomain,
             @Value("${finwatch.frontend-url}") String frontendUrl,
             @Value("${finwatch.frontend-origins}") String frontendOrigins) {
@@ -83,6 +85,7 @@ public class PasskeyService {
         this.identities = identities;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.history = history;
         String domain = domain(configuredDomain, frontendUrl);
         webAuthn = new Webauthn4JRelyingPartyOperations(
                 new Users(),
@@ -139,7 +142,7 @@ public class PasskeyService {
         } catch (WebAuthnException | IllegalArgumentException | NullPointerException | DuplicateKeyException exception) {
             throw refused();
         }
-        identities.auditPasskey(principal.tenantId(), principal.userId(), "PASSKEY_ADDED");
+        history.record(principal.userId(), SignInHistory.Action.PASSKEY_ADDED);
     }
 
     /** Ends every other session too, because one of them may have been opened with the passkey. */
@@ -150,7 +153,7 @@ public class PasskeyService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Passkey not found.");
         }
         identities.raiseCredentialVersion(principal.userId());
-        identities.auditPasskey(principal.tenantId(), principal.userId(), "PASSKEY_REMOVED");
+        history.record(principal.userId(), SignInHistory.Action.PASSKEY_REMOVED);
     }
 
     /** Names no account, so it cannot be used to find out who is registered. */

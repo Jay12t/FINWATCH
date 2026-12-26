@@ -114,7 +114,7 @@ describe("passkeys", () => {
     expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
     expect(screen.getByLabelText("Password")).toBeTruthy();
     cleanup();
-    render(<PasskeySettings />);
+    render(<PasskeySettings onChanged={() => undefined} />);
     expect(await screen.findByText("My iPhone")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add a passkey" })).toBeNull();
     expect(screen.getByText(/need a secure/)).toBeTruthy();
@@ -122,7 +122,7 @@ describe("passkeys", () => {
 
   it("adds a passkey after the password, and lets the person try again", async () => {
     passkeys = [];
-    render(<PasskeySettings />);
+    render(<PasskeySettings onChanged={() => undefined} />);
     const add = await screen.findByRole("button", { name: "Add a passkey" });
     await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(add);
@@ -159,7 +159,7 @@ describe("passkeys", () => {
   it("removes a passkey only after a confirmation", async () => {
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
     vi.stubGlobal("confirm", confirm);
-    render(<PasskeySettings />);
+    render(<PasskeySettings onChanged={() => undefined} />);
     const remove = await screen.findByRole("button", { name: "Remove My iPhone" });
     expect(screen.getByText(/not used yet/)).toBeTruthy();
     fireEvent.click(remove);

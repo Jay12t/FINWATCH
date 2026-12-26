@@ -71,6 +71,7 @@ open it, because it is not on the internet yet.
 |---|---|---|
 | Registration, email verification, sign-in | Working | Needs an email (SMTP) account; people must be 18 or older |
 | Passkeys (Face ID, Touch ID, Windows Hello) | Working | Needs an `https` address, or `localhost` on this computer |
+| Sign-in history | Working | Time and kind of device for 90 days; no address or location is kept |
 | Password recovery and optional security question | Working | Needs SMTP |
 | Country of residence | Working | 249 countries; sets the suggested currency |
 | Accounts | Working | Added by hand: bank, mobile money, cash, savings, investment, cryptocurrency |

@@ -6728,6 +6728,11 @@ body::before {
   place-items: center;
 }
 
+.sign-in-failed {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}
+
 /* The balance chart: one candle for each day, week or month. */
 .balance-change {
   display: flex;

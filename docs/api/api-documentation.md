@@ -48,6 +48,7 @@ Every `POST`, `PUT`, `PATCH` and `DELETE` needs the CSRF header, `X-XSRF-TOKEN`.
 | `POST /auth/password-reset` | Public | Set a new password |
 | `POST /auth/password-change` | Signed in | Change the password; needs the current one, and ends other sessions |
 | `POST /auth/security-question` | Signed in | Set the recovery question |
+| `GET /auth/sign-ins` | Signed in | The person's sign-ins, wrong passwords, and password and passkey changes from the last 90 days |
 | `GET /auth/passkeys` | Signed in | The person's passkeys |
 | `POST /auth/passkeys/options` | Signed in | Start adding a passkey; needs the password |
 | `POST /auth/passkeys` | Signed in | Finish adding it |

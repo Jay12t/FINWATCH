@@ -32,8 +32,8 @@ This is a review of the project by its developers, not an independent security t
   sessions ended after a password reset.
 - **Partly built:** limits and sessions are kept in memory. A restart signs everyone out and clears the
   limits, and only one backend process can run.
-- **Missing:** a second sign-in step, a record of sign-ins and password changes, a list of active
-  sessions, an email when a password changes, and a check against known leaked passwords.
+- **Built:** a history of sign-ins, wrong passwords, and password and passkey changes in Settings.
+- **Missing:** a second sign-in step, a list of active sessions, an email when a password changes, and a check against known leaked passwords.
 
 ### 2. Keeping workspaces apart
 
@@ -118,7 +118,7 @@ Each step should be finished and tested before the ones that depend on it.
 | 1 | Update Vite, Vitest and Spring Boot to 3.5.16 (done) | Nothing | All tests, a build, `npm audit` clean |
 | 2 | Run tests and dependency checks on every change (done) | 1 | A deliberate failure is stopped |
 | 3 | Move to a Spring Boot line with free support | 2 | All tests, sign-in and migration checks on a copy of real data |
-| 4 | Record sign-ins, failures and password changes | Nothing | Integration tests; no passwords or codes in the records |
+| 4 | Record sign-ins, failures and password changes (done) | Nothing | Integration tests; no passwords or codes in the records |
 | 5 | Separate database users for the app and for migrations | Nothing | The app user cannot change tables or triggers; account deletion still works |
 | 6 | Encrypted backups in another place | A server | A timed restore on an empty server |
 | 7 | Uptime check, alerts and a balance check every day | A server | Stop a service, fail a backup, and unbalance a copy; an alert arrives each time |

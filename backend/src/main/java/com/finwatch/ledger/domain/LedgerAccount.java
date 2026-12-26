@@ -5,6 +5,7 @@ import com.finwatch.account.domain.AccountClass;
 import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 public record LedgerAccount(
         UUID id,
@@ -13,7 +14,19 @@ public record LedgerAccount(
         EntrySide normalSide,
         String currency,
         UUID financialAccountId,
-        SystemAccountCode systemAccountCode) {
+        SystemAccountCode systemAccountCode,
+        UUID savingsGoalId) {
+
+    public LedgerAccount(
+            UUID id,
+            UUID tenantId,
+            AccountClass accountClass,
+            EntrySide normalSide,
+            String currency,
+            UUID financialAccountId,
+            SystemAccountCode systemAccountCode) {
+        this(id, tenantId, accountClass, normalSide, currency, financialAccountId, systemAccountCode, null);
+    }
 
     public LedgerAccount {
         Objects.requireNonNull(id, "id is required");
@@ -22,18 +35,23 @@ public record LedgerAccount(
         if (currency == null || !currency.matches("[A-Z0-9]{3,12}")) {
             throw new IllegalArgumentException("Currency must be 3 to 12 uppercase letters or digits");
         }
-        boolean financialAccount = financialAccountId != null;
-        if (financialAccount == (systemAccountCode != null)) {
+        long targets = Stream.of(financialAccountId, systemAccountCode, savingsGoalId)
+                .filter(Objects::nonNull)
+                .count();
+        if (targets != 1) {
             throw new IllegalArgumentException(
-                    "A ledger account must target exactly one financial or system account");
+                    "A ledger account must target exactly one financial account, system account or savings goal");
         }
-        if (financialAccount) {
-            Objects.requireNonNull(accountClass, "Financial ledger accounts require an account class");
+        if (savingsGoalId != null && accountClass != AccountClass.ASSET) {
+            throw new IllegalArgumentException("Savings goal ledger accounts are assets");
+        }
+        if (systemAccountCode == null) {
+            Objects.requireNonNull(accountClass, "Account and savings goal ledgers require an account class");
             EntrySide expectedNormalSide = accountClass == AccountClass.ASSET
                     ? EntrySide.DEBIT
                     : EntrySide.CREDIT;
             if (normalSide != expectedNormalSide) {
-                throw new IllegalArgumentException("Normal side does not match financial account class");
+                throw new IllegalArgumentException("Normal side does not match account class");
             }
         } else if (accountClass != null) {
             throw new IllegalArgumentException("System ledger accounts do not use ASSET or LIABILITY class");

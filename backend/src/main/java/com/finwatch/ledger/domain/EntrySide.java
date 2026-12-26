@@ -2,5 +2,9 @@ package com.finwatch.ledger.domain;
 
 public enum EntrySide {
     DEBIT,
-    CREDIT
+    CREDIT;
+
+    public EntrySide opposite() {
+        return this == DEBIT ? CREDIT : DEBIT;
+    }
 }

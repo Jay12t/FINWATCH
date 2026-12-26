@@ -1,0 +1,224 @@
+package com.finwatch.ledger.application;
+
+import com.finwatch.account.domain.AccountStatus;
+import com.finwatch.account.domain.FinancialAccount;
+import com.finwatch.ledger.application.LedgerPostingService.AccountPair;
+import com.finwatch.ledger.domain.FinancialTransaction;
+import com.finwatch.ledger.domain.LedgerAccount;
+import com.finwatch.ledger.domain.LedgerJournal;
+import com.finwatch.ledger.domain.SystemAccountCode;
+import com.finwatch.ledger.domain.TransactionCategory;
+import com.finwatch.ledger.domain.TransactionStatus;
+import com.finwatch.ledger.domain.TransactionType;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Posts one journal and its balance change in a single database transaction. The financial account
+ * row is locked first, so concurrent postings to an account are applied one after another.
+ */
+@Service
+@Transactional
+class TransactionPostingService {
+    private static final int DESCRIPTION_MAX_LENGTH = 500;
+
+    private final TransactionRepository transactions;
+    private final TransactionCategoryRepository categories;
+    private final LedgerPostingService ledger;
+
+    TransactionPostingService(
+            TransactionRepository transactions,
+            TransactionCategoryRepository categories,
+            LedgerPostingService ledger) {
+        this.transactions = transactions;
+        this.categories = categories;
+        this.ledger = ledger;
+    }
+
+    PostingResult record(RecordTransactionCommand command) {
+        SystemAccountCode systemCode = systemCodeFor(command.type());
+        byte[] requestHash = IdempotentSubmission.hash(
+                command.type(),
+                command.actorId(),
+                command.accountId(),
+                command.amount().stripTrailingZeros().toPlainString(),
+                command.currency(),
+                command.categoryId(),
+                command.occurredOn(),
+                command.description());
+
+        FinancialAccount account = ledger.lockAccount(command.tenantId(), command.accountId());
+        Optional<TransactionView> replay =
+                ledger.findReplay(command.tenantId(), command.idempotencyKey(), requestHash);
+        if (replay.isPresent()) {
+            return new PostingResult(replay.get(), true);
+        }
+
+        if (account.status() != AccountStatus.ACTIVE) {
+            throw TransactionException.conflict("Activate this account before recording transactions on it.");
+        }
+        if (!account.currency().equals(command.currency())) {
+            throw TransactionException.invalid("This account uses " + account.currency()
+                    + ". Record the transaction in that currency.");
+        }
+        ledger.requirePastOrPresent(command.occurredOn());
+        validateCategory(command);
+
+        LedgerAccount accountLedger = transactions.financialLedgerAccount(command.tenantId(), account.id());
+        LedgerAccount systemLedger =
+                transactions.systemLedgerAccount(command.tenantId(), account.currency(), systemCode);
+        LedgerJournal journal = command.type() == TransactionType.INCOME
+                ? LedgerJournal.transfer(accountLedger, systemLedger, command.amount())
+                : LedgerJournal.transfer(systemLedger, accountLedger, command.amount());
+        TransactionView posted = ledger.post(
+                new FinancialTransaction(
+                        UUID.randomUUID(),
+                        command.tenantId(),
+                        command.type(),
+                        TransactionStatus.DRAFT,
+                        command.description(),
+                        command.occurredOn().atStartOfDay(ZoneOffset.UTC).toInstant(),
+                        null,
+                        command.actorId(),
+                        command.categoryId(),
+                        null,
+                        null),
+                journal,
+                List.of(accountLedger),
+                command.idempotencyKey(),
+                requestHash);
+        return new PostingResult(posted, false);
+    }
+
+    PostingResult transfer(TransferCommand command) {
+        if (command.sourceAccountId().equals(command.destinationAccountId())) {
+            throw TransactionException.invalid("Choose two different accounts.");
+        }
+        byte[] requestHash = IdempotentSubmission.hash(
+                TransactionType.TRANSFER,
+                command.actorId(),
+                command.sourceAccountId(),
+                command.destinationAccountId(),
+                command.amount().stripTrailingZeros().toPlainString(),
+                command.currency(),
+                command.occurredOn(),
+                // The length keeps the two free-text fields apart.
+                command.reference() == null ? -1 : command.reference().length(),
+                command.reference(),
+                command.description());
+
+        AccountPair pair =
+                ledger.lockAccounts(command.tenantId(), command.sourceAccountId(), command.destinationAccountId());
+        Optional<TransactionView> replay =
+                ledger.findReplay(command.tenantId(), command.idempotencyKey(), requestHash);
+        if (replay.isPresent()) {
+            return new PostingResult(replay.get(), true);
+        }
+
+        ledger.requireTransferable(pair.source(), command.currency());
+        ledger.requireTransferable(pair.destination(), command.currency());
+        ledger.requirePastOrPresent(command.occurredOn());
+        ledger.requireEnough(
+                pair.source().currentBalance(), command.amount(), command.currency(), "This account has only ");
+
+        LedgerAccount source = transactions.financialLedgerAccount(command.tenantId(), pair.source().id());
+        LedgerAccount destination = transactions.financialLedgerAccount(command.tenantId(), pair.destination().id());
+        TransactionView posted = ledger.post(
+                new FinancialTransaction(
+                        UUID.randomUUID(),
+                        command.tenantId(),
+                        TransactionType.TRANSFER,
+                        TransactionStatus.DRAFT,
+                        command.description() == null
+                                ? limit("Transfer from " + pair.source().name() + " to " + pair.destination().name())
+                                : command.description(),
+                        command.occurredOn().atStartOfDay(ZoneOffset.UTC).toInstant(),
+                        null,
+                        command.actorId(),
+                        null,
+                        command.reference(),
+                        null),
+                LedgerJournal.transfer(destination, source, command.amount()),
+                List.of(source, destination),
+                command.idempotencyKey(),
+                requestHash);
+        return new PostingResult(posted, false);
+    }
+
+    PostingResult reverse(UUID tenantId, UUID actorId, String idempotencyKey, UUID transactionId) {
+        byte[] requestHash = IdempotentSubmission.hash("REVERSAL", actorId, transactionId);
+        TransactionView original = transactions.findView(tenantId, transactionId)
+                .orElseThrow(() -> TransactionException.notFound("Transaction not found."));
+        FinancialAccount account = ledger.lockAccount(tenantId, original.accountId());
+        Optional<TransactionView> replay = ledger.findReplay(tenantId, idempotencyKey, requestHash);
+        if (replay.isPresent()) {
+            return new PostingResult(replay.get(), true);
+        }
+
+        if (!original.hasReversibleType()) {
+            throw TransactionException.conflict("Only income and expense transactions can be reversed.");
+        }
+        if (original.reversedByTransactionId() != null) {
+            throw TransactionException.conflict("This transaction has already been reversed.");
+        }
+        if (account.status() == AccountStatus.ARCHIVED) {
+            throw TransactionException.conflict("Transactions on an archived account cannot be reversed.");
+        }
+
+        TransactionView posted = ledger.post(
+                new FinancialTransaction(
+                        UUID.randomUUID(),
+                        tenantId,
+                        TransactionType.REVERSAL,
+                        TransactionStatus.DRAFT,
+                        limit("Reversal of " + original.description()),
+                        Instant.now(),
+                        null,
+                        actorId,
+                        original.categoryId(),
+                        null,
+                        original.id()),
+                transactions.findJournal(tenantId, original.id()).reversed(),
+                List.of(transactions.financialLedgerAccount(tenantId, account.id())),
+                idempotencyKey,
+                requestHash);
+        return new PostingResult(posted, false);
+    }
+
+    private void validateCategory(RecordTransactionCommand command) {
+        if (command.categoryId() == null) {
+            return;
+        }
+        TransactionCategory category = categories.findById(command.tenantId(), command.categoryId())
+                .orElseThrow(() -> TransactionException.notFound("Category not found."));
+        if (category.status() != TransactionCategory.Status.ACTIVE) {
+            throw TransactionException.conflict("This category has been removed. Choose another one.");
+        }
+        if (!category.kind().name().equals(command.type().name())) {
+            throw TransactionException.invalid("Choose a category that matches the transaction type.");
+        }
+    }
+
+    private static SystemAccountCode systemCodeFor(TransactionType type) {
+        return switch (type) {
+            case INCOME -> SystemAccountCode.INCOME;
+            case EXPENSE -> SystemAccountCode.EXPENSE;
+            default -> throw TransactionException.invalid("Choose income or expense.");
+        };
+    }
+
+    private static String limit(String description) {
+        return description.length() <= DESCRIPTION_MAX_LENGTH
+                ? description
+                : description.substring(0, DESCRIPTION_MAX_LENGTH);
+    }
+
+    record PostingResult(TransactionView transaction, boolean replayed) {
+    }
+}

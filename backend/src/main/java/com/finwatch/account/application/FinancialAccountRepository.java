@@ -13,5 +13,11 @@ public interface FinancialAccountRepository {
 
     Optional<FinancialAccount> findByIdAndTenantId(UUID accountId, UUID tenantId);
 
+    /** Reads the latest committed row and locks it until the current database transaction ends. */
+    Optional<FinancialAccount> findByIdAndTenantIdForUpdate(UUID accountId, UUID tenantId);
+
+    /** Updates account details. The balance is only changed through {@link #updateBalance}. */
     Optional<FinancialAccount> update(FinancialAccount account);
+
+    void updateBalance(FinancialAccount account);
 }

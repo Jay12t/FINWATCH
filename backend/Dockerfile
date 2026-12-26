@@ -1,7 +1,8 @@
-FROM eclipse-temurin:21-jdk AS build
+FROM maven:3.9.12-eclipse-temurin-21 AS build
 WORKDIR /workspace
-COPY . .
-RUN chmod +x mvnw && ./mvnw --batch-mode verify
+COPY pom.xml .
+COPY src ./src
+RUN mvn --batch-mode verify
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

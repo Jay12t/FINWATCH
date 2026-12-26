@@ -1,0 +1,28 @@
+package com.finwatch.dashboard.application;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Totals of posted ledger entries for one tenant. Flows cover tracked accounts only, and leave out
+ * transactions that were later reversed. {@code to} is inclusive; null means up to now.
+ */
+public interface DashboardRepository {
+    /** Debits less credits per financial account, so money owed is negative. */
+    Map<UUID, BigDecimal> accountBalances(UUID tenantId, LocalDate to);
+
+    List<DailyFlow> dailyFlows(UUID tenantId, LocalDate from, LocalDate to);
+
+    /** Largest first. */
+    List<CategorySpending> spendingByCategory(UUID tenantId, LocalDate from, LocalDate to);
+
+    record DailyFlow(String currency, LocalDate day, BigDecimal income, BigDecimal expenses) {
+    }
+
+    /** {@code categoryId} and {@code categoryName} are null for expenses without a category. */
+    record CategorySpending(String currency, UUID categoryId, String categoryName, BigDecimal amount) {
+    }
+}

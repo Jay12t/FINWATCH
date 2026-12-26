@@ -19,7 +19,8 @@ import java.util.UUID;
 @Repository
 public class JdbcFinancialAccountRepository implements FinancialAccountRepository {
     private static final String ACCOUNT_COLUMNS =
-            "id, tenant_id, name, account_type, account_class, provider_name, currency, current_balance, "
+            "id, tenant_id, name, account_type, account_class, provider_name, account_number_last4, "
+                    + "currency, current_balance, "
                     + "status, include_in_tracking, created_at, updated_at";
 
     private final JdbcTemplate jdbcTemplate;
@@ -32,14 +33,15 @@ public class JdbcFinancialAccountRepository implements FinancialAccountRepositor
     public FinancialAccount create(FinancialAccount account) {
         jdbcTemplate.update(
                 "INSERT INTO financial_accounts "
-                        + "(id, tenant_id, name, account_type, account_class, provider_name, currency, "
-                        + "current_balance, status, include_in_tracking) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "(id, tenant_id, name, account_type, account_class, provider_name, account_number_last4, "
+                        + "currency, current_balance, status, include_in_tracking) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 bytes(account.id()),
                 bytes(account.tenantId()),
                 account.name(),
                 account.type().name(),
                 account.accountClass().name(),
                 account.providerName(),
+                account.accountNumberLast4(),
                 account.currency(),
                 account.currentBalance(),
                 account.status().name(),
@@ -57,8 +59,17 @@ public class JdbcFinancialAccountRepository implements FinancialAccountRepositor
 
     @Override
     public Optional<FinancialAccount> findByIdAndTenantId(UUID accountId, UUID tenantId) {
+        return find(accountId, tenantId, "");
+    }
+
+    @Override
+    public Optional<FinancialAccount> findByIdAndTenantIdForUpdate(UUID accountId, UUID tenantId) {
+        return find(accountId, tenantId, " FOR UPDATE");
+    }
+
+    private Optional<FinancialAccount> find(UUID accountId, UUID tenantId, String lock) {
         List<FinancialAccount> accounts = jdbcTemplate.query(
-                "SELECT " + ACCOUNT_COLUMNS + " FROM financial_accounts WHERE id = ? AND tenant_id = ?",
+                "SELECT " + ACCOUNT_COLUMNS + " FROM financial_accounts WHERE id = ? AND tenant_id = ?" + lock,
                 ROW_MAPPER,
                 bytes(accountId),
                 bytes(tenantId));
@@ -69,12 +80,13 @@ public class JdbcFinancialAccountRepository implements FinancialAccountRepositor
     public Optional<FinancialAccount> update(FinancialAccount account) {
         int updated = jdbcTemplate.update(
                 "UPDATE financial_accounts SET name = ?, account_type = ?, account_class = ?, "
-                        + "provider_name = ?, currency = ?, status = ?, include_in_tracking = ? "
+                        + "provider_name = ?, account_number_last4 = ?, currency = ?, status = ?, include_in_tracking = ? "
                         + "WHERE id = ? AND tenant_id = ?",
                 account.name(),
                 account.type().name(),
                 account.accountClass().name(),
                 account.providerName(),
+                account.accountNumberLast4(),
                 account.currency(),
                 account.status().name(),
                 account.includeInTracking(),
@@ -83,6 +95,18 @@ public class JdbcFinancialAccountRepository implements FinancialAccountRepositor
         return updated == 1
                 ? findByIdAndTenantId(account.id(), account.tenantId())
                 : Optional.empty();
+    }
+
+    @Override
+    public void updateBalance(FinancialAccount account) {
+        int updated = jdbcTemplate.update(
+                "UPDATE financial_accounts SET current_balance = ? WHERE id = ? AND tenant_id = ?",
+                account.currentBalance(),
+                bytes(account.id()),
+                bytes(account.tenantId()));
+        if (updated != 1) {
+            throw new IllegalStateException("Account balance could not be updated");
+        }
     }
 
     private static final RowMapper<FinancialAccount> ROW_MAPPER = JdbcFinancialAccountRepository::mapAccount;
@@ -95,6 +119,7 @@ public class JdbcFinancialAccountRepository implements FinancialAccountRepositor
                 AccountType.valueOf(resultSet.getString("account_type")),
                 AccountClass.valueOf(resultSet.getString("account_class")),
                 resultSet.getString("provider_name"),
+                resultSet.getString("account_number_last4"),
                 resultSet.getString("currency"),
                 resultSet.getBigDecimal("current_balance"),
                 AccountStatus.valueOf(resultSet.getString("status")),

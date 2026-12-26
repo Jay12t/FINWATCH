@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+
+let deletions: unknown[];
+let refuseDeletion: boolean;
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+beforeEach(() => {
+  deletions = [];
+  refuseDeletion = false;
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/settings");
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+  });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), "http://localhost").pathname;
+    if (path === "/api/v1/auth/me") {
+      return json({
+        id: "user-1", tenantId: "tenant-1", email: "person@example.test", displayName: "Test User", role: "OWNER",
+        countryCode: "GH", defaultCurrency: "GHS",
+      });
+    }
+    if (path === "/api/v1/auth/csrf") return json({ headerName: "X-XSRF-TOKEN", token: "csrf" });
+    if (path === "/api/v1/countries") return json([]);
+    if (path === "/api/v1/auth/account-deletion") {
+      deletions.push(JSON.parse(String(init?.body)));
+      return refuseDeletion ? json({ detail: "That password is not correct." }, 400) : new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+});
+
+async function openDeletion() {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete account" }));
+}
+
+function confirmDeletion(password: string, word: string) {
+  fireEvent.change(screen.getByLabelText("Your password"), { target: { value: password } });
+  fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), { target: { value: word } });
+  fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
+}
+
+describe("settings", () => {
+  it("shows the signed-in person's own profile", async () => {
+    render(<App />);
+    const profile = within(await screen.findByRole("region", { name: "Profile" }));
+
+    expect(profile.getByText("Test User")).toBeTruthy();
+    expect(profile.getByText("person@example.test")).toBeTruthy();
+    expect(screen.queryByText(/later stage/)).toBeNull();
+  });
+
+  it("asks why, confirms, deletes and returns to sign in", async () => {
+    await openDeletion();
+    fireEvent.click(screen.getByLabelText("It’s hard to use"));
+    fireEvent.change(screen.getByLabelText("Anything else? (optional)"), { target: { value: " Too many steps " } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("dialog", { name: "Delete your account?" });
+    expect(deletions).toEqual([]);
+
+    confirmDeletion("my-long-password", "delete");
+
+    expect(await screen.findByText("Your account and all its data have been deleted.")).toBeTruthy();
+    expect(window.location.pathname).toBe("/login");
+    expect(deletions).toEqual([{ password: "my-long-password", reason: "HARD_TO_USE", comment: "Too many steps" }]);
+  });
+
+  it("lets the person skip the survey but never the confirmation", async () => {
+    await openDeletion();
+    fireEvent.click(screen.getByRole("button", { name: "Skip and continue" }));
+    await screen.findByRole("dialog", { name: "Delete your account?" });
+
+    confirmDeletion("", "DELETE");
+    expect(screen.getByRole("alert").textContent).toContain("Enter your password");
+    confirmDeletion("my-long-password", "yes");
+    expect(screen.getByRole("alert").textContent).toContain("Type DELETE");
+    expect(deletions).toEqual([]);
+
+    confirmDeletion("my-long-password", "DELETE");
+    await screen.findByText(/have been deleted/);
+    expect(deletions).toEqual([{ password: "my-long-password", reason: null, comment: null }]);
+  });
+
+  it("keeps the person signed in when the password is wrong or they cancel", async () => {
+    refuseDeletion = true;
+    await openDeletion();
+    fireEvent.click(screen.getByRole("button", { name: "Skip and continue" }));
+    await screen.findByRole("dialog", { name: "Delete your account?" });
+    confirmDeletion("wrong-password", "DELETE");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("That password is not correct.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Settings", level: 1 })).toBeTruthy();
+  });
+});

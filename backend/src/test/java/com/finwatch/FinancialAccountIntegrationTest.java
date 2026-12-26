@@ -94,6 +94,45 @@ class FinancialAccountIntegrationTest {
     }
 
     @Test
+    void keepsOnlyTheLastFourDigitsAndShowsThemOnlyToTheOwner() throws Exception {
+        String request = validAccount("Numbered", "GHS", "10");
+        String withDigits = request.replace("\"currency\"", "\"accountNumberLast4\":\"0427\",\"currency\"");
+        String accountId = createAccount(owner, withDigits);
+
+        JsonNode account = getAccount(owner, accountId, 200);
+        assertThat(account.path("accountNumberLast4").asText()).isEqualTo("0427");
+        getAccount(otherUser, accountId, 404);
+        assertThat(getAccount(owner, createAccount(owner, request), 200).path("accountNumberLast4").isNull()).isTrue();
+
+        for (String refused : java.util.List.of("1234567890123", "123", "12a4", "٠٤٢٧")) {
+            String body = mockMvc.perform(post("/api/v1/accounts")
+                            .with(user(owner.principal())).with(csrf())
+                            .contentType(APPLICATION_JSON)
+                            .content(withDigits.replace("0427", refused)))
+                    .andExpect(status().isBadRequest())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(body).doesNotContain(refused);
+        }
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbcTemplate.update(
+                        "UPDATE financial_accounts SET account_number_last4 = '12x4' WHERE tenant_id = ?",
+                        JdbcIdentityRepository.bytes(owner.tenantId())))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+
+        // Changing the number, or removing it, leaves the ledger-backed balance alone.
+        for (String digits : new String[] {"\"9911\"", "null"}) {
+            mockMvc.perform(put("/api/v1/accounts/" + accountId)
+                            .with(user(owner.principal())).with(csrf())
+                            .contentType(APPLICATION_JSON)
+                            .content("{\"name\":\"Numbered\",\"type\":\"BANK\",\"currency\":\"GHS\","
+                                    + "\"accountNumberLast4\":" + digits + "}"))
+                    .andExpect(status().isOk());
+            JsonNode updated = getAccount(owner, accountId, 200);
+            assertThat(updated.path("accountNumberLast4").asText()).isEqualTo(digits.replace("\"", ""));
+            assertThat(updated.path("currentBalance").decimalValue()).isEqualByComparingTo(new BigDecimal("10"));
+        }
+    }
+
+    @Test
     void anotherTenantCannotUpdateOrDeleteAnAccount() throws Exception {
         String accountId = createAccount(owner, validAccount("Private", "USD", "250.00"));
         String update = "{\"name\":\"Hijacked\",\"type\":\"BANK\","
@@ -172,14 +211,36 @@ class FinancialAccountIntegrationTest {
     }
 
     @Test
-    void onlyZeroBalanceAccountsCanBeArchivedAndArchivingRetainsTheRecord() throws Exception {
-        String nonZeroId = createAccount(owner, validAccount("Active balance", "USD", "1.00"));
-        mockMvc.perform(delete("/api/v1/accounts/" + nonZeroId)
-                        .with(user(owner.principal()))
-                        .with(csrf()))
-                .andExpect(status().isConflict());
-        assertThat(getAccount(owner, nonZeroId, 200).path("status").asText()).isEqualTo("ACTIVE");
+    void aRemovedAccountKeepsItsBalanceAndCanBeRestoredByItsOwnerOnly() throws Exception {
+        String id = createAccount(owner, validAccount("Active balance", "USD", "1.00"));
+        restore(owner, id, 409);
 
+        mockMvc.perform(delete("/api/v1/accounts/" + id).with(user(owner.principal())).with(csrf()))
+                .andExpect(status().isNoContent());
+        JsonNode removed = getAccount(owner, id, 200);
+        assertThat(removed.path("status").asText()).isEqualTo("ARCHIVED");
+        assertThat(removed.path("includeInTracking").asBoolean()).isFalse();
+        assertThat(removed.path("currentBalance").decimalValue()).isEqualByComparingTo("1.00");
+
+        restore(otherUser, id, 404);
+        assertThat(getAccount(owner, id, 200).path("status").asText()).isEqualTo("ARCHIVED");
+        restore(owner, id, 200);
+        JsonNode restored = getAccount(owner, id, 200);
+        assertThat(restored.path("status").asText()).isEqualTo("ACTIVE");
+        assertThat(restored.path("includeInTracking").asBoolean()).isTrue();
+        assertThat(restored.path("currentBalance").decimalValue()).isEqualByComparingTo("1.00");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM v_ledger_balance_reconciliation WHERE difference <> 0", Integer.class)).isZero();
+    }
+
+    private void restore(TestUser user, String accountId, int expectedStatus) throws Exception {
+        mockMvc.perform(post("/api/v1/accounts/" + accountId + "/restore")
+                        .with(user(user.principal())).with(csrf()))
+                .andExpect(status().is(expectedStatus));
+    }
+
+    @Test
+    void archivingRetainsTheRecordAndItsLedger() throws Exception {
         String zeroId = createAccount(owner, validAccount("Empty wallet", "BTC", "0"));
         mockMvc.perform(delete("/api/v1/accounts/" + zeroId)
                         .with(user(owner.principal()))

@@ -9,6 +9,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -19,12 +20,15 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.Map;
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -61,17 +65,17 @@ class IdentitySessionIsolationIntegrationTest {
 
     @Test
     void loggedInUsersReceiveOnlyTheirOwnIdentityAndPersonalTenant() throws Exception {
-        Map<String, String> verificationTokens = new ConcurrentHashMap<>();
+        Map<String, String> verificationCodes = new ConcurrentHashMap<>();
         doAnswer(invocation -> {
-            verificationTokens.put(invocation.getArgument(0), invocation.getArgument(1));
+            verificationCodes.put(invocation.getArgument(0), invocation.getArgument(1));
             return null;
         }).when(emailDelivery).sendVerification(anyString(), anyString());
 
         String suffix = UUID.randomUUID().toString();
         String emailA = "person-a-" + suffix + "@example.test";
         String emailB = "person-b-" + suffix + "@example.test";
-        registerAndVerify(emailA, "Person A", verificationTokens);
-        registerAndVerify(emailB, "Person B", verificationTokens);
+        registerAndVerify(emailA, "Person A", verificationCodes);
+        registerAndVerify(emailB, "Person B", verificationCodes);
 
         MockHttpSession sessionA = login(emailA);
         MockHttpSession sessionB = login(emailB);
@@ -105,28 +109,75 @@ class IdentitySessionIsolationIntegrationTest {
                         .contentType(APPLICATION_JSON)
                         .content("{\"email\":\"csrf-check@example.test\","
                                 + "\"displayName\":\"CSRF Check\","
-                                + "\"password\":\"correct-horse-battery\"}"))
+                                + "\"password\":\"correct-horse-battery\","
+                                + "\"dateOfBirth\":\"1990-01-01\","
+                                + "\"termsAccepted\":true,\"privacyAccepted\":true,\"countryCode\":\"GH\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void registrationEmailFailureReturnsServerErrorAndRollsBackAccountCreation() throws Exception {
+        String email = "mail-failure-" + UUID.randomUUID() + "@example.test";
+        doThrow(new MailSendException("SMTP delivery failed"))
+                .when(emailDelivery).sendVerification(eq(email), anyString());
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\","
+                                + "\"displayName\":\"Mail Failure\","
+                                + "\"password\":\"correct-horse-battery\","
+                                + "\"dateOfBirth\":\"1990-01-01\","
+                                + "\"termsAccepted\":true,\"privacyAccepted\":true,\"countryCode\":\"GH\"}"))
+                .andExpect(status().is5xxServerError());
+
+        Integer accountCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE email = ?",
+                Integer.class,
+                email);
+        assertThat(accountCount).isZero();
+    }
+
+    @Test
+    void logoutInvalidatesTheAuthenticatedSession() throws Exception {
+        Map<String, String> verificationCodes = new ConcurrentHashMap<>();
+        doAnswer(invocation -> {
+            verificationCodes.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(emailDelivery).sendVerification(anyString(), anyString());
+
+        String email = "logout-" + UUID.randomUUID() + "@example.test";
+        registerAndVerify(email, "Logout Test", verificationCodes);
+        MockHttpSession session = login(email);
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .session(session)
+                        .with(csrf()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/auth/me").session(session))
+                .andExpect(status().isUnauthorized());
     }
 
     private void registerAndVerify(
             String email,
             String displayName,
-            Map<String, String> verificationTokens) throws Exception {
+            Map<String, String> verificationCodes) throws Exception {
         mockMvc.perform(post("/api/v1/auth/register")
                         .with(csrf())
                         .contentType(APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\","
                                 + "\"displayName\":\"" + displayName + "\","
-                                + "\"password\":\"correct-horse-battery\"}"))
+                                + "\"password\":\"correct-horse-battery\","
+                                + "\"dateOfBirth\":\"1990-01-01\","
+                                + "\"termsAccepted\":true,\"privacyAccepted\":true,\"countryCode\":\"GH\"}"))
                 .andExpect(status().isAccepted());
 
-        String token = verificationTokens.get(email);
-        assertThat(token).isNotBlank();
+        String code = verificationCodes.get(email);
+        assertThat(code).matches("\\d{6}");
         mockMvc.perform(post("/api/v1/auth/verify-email")
                         .with(csrf())
                         .contentType(APPLICATION_JSON)
-                        .content("{\"token\":\"" + token + "\"}"))
+                        .content("{\"email\":\"" + email + "\",\"code\":\"" + code + "\"}"))
                 .andExpect(status().isNoContent());
     }
 

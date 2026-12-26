@@ -38,8 +38,6 @@ public class CredentialVersionFilter extends OncePerRequestFilter {
                 if (session != null) {
                     session.invalidate();
                 }
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
-                return;
             }
         }
         filterChain.doFilter(request, response);

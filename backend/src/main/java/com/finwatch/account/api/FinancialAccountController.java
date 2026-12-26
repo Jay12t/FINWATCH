@@ -53,6 +53,7 @@ public class FinancialAccountController {
                 request.type(),
                 request.accountClass(),
                 request.providerName(),
+                request.accountNumberLast4(),
                 request.currency(),
                 request.currentBalance(),
                 request.includeInTracking());
@@ -86,6 +87,7 @@ public class FinancialAccountController {
                 request.type(),
                 request.accountClass(),
                 request.providerName(),
+                request.accountNumberLast4(),
                 request.currency()));
     }
 
@@ -105,6 +107,11 @@ public class FinancialAccountController {
             Authentication authentication) {
         return AccountResponse.from(service.changeTracking(
                 tenantId(authentication), accountId, request.includeInTracking()));
+    }
+
+    @PostMapping("/{accountId}/restore")
+    public AccountResponse restore(@PathVariable UUID accountId, Authentication authentication) {
+        return AccountResponse.from(service.restore(tenantId(authentication), accountId));
     }
 
     @DeleteMapping("/{accountId}")
@@ -148,6 +155,7 @@ public class FinancialAccountController {
             @NotNull AccountType type,
             AccountClass accountClass,
             @Size(max = 120) String providerName,
+            @Pattern(regexp = "[0-9]{4}") String accountNumberLast4,
             @NotBlank @Pattern(regexp = "[A-Z0-9]{3,12}") String currency,
             @NotNull @Digits(integer = 16, fraction = 8) BigDecimal currentBalance,
             @NotNull Boolean includeInTracking) {
@@ -158,6 +166,7 @@ public class FinancialAccountController {
             @NotNull AccountType type,
             AccountClass accountClass,
             @Size(max = 120) String providerName,
+            @Pattern(regexp = "[0-9]{4}") String accountNumberLast4,
             @NotBlank @Pattern(regexp = "[A-Z0-9]{3,12}") String currency) {
     }
 
@@ -173,6 +182,7 @@ public class FinancialAccountController {
             AccountType type,
             AccountClass accountClass,
             String providerName,
+            String accountNumberLast4,
             String currency,
             BigDecimal currentBalance,
             AccountStatus status,
@@ -186,6 +196,7 @@ public class FinancialAccountController {
                     account.type(),
                     account.accountClass(),
                     account.providerName(),
+                    account.accountNumberLast4(),
                     account.currency(),
                     account.currentBalance(),
                     account.status(),

@@ -5,6 +5,7 @@ import org.springframework.stereotype.Repository;
 
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -24,11 +25,23 @@ public class JdbcIdentityRepository {
         return count != null && count > 0;
     }
 
-    public void createUser(UUID id, String email, String displayName, String passwordHash) {
+    public void createUser(
+            UUID id,
+            String email,
+            String displayName,
+            String passwordHash,
+            LocalDate dateOfBirth,
+            String countryCode,
+            String termsVersion,
+            String privacyVersion) {
         jdbcTemplate.update(
-                "INSERT INTO users (id, email, display_name, password_hash, status) "
-                        + "VALUES (?, ?, ?, ?, 'PENDING_VERIFICATION')",
-                bytes(id), email, displayName, passwordHash);
+                "INSERT INTO users (id, email, display_name, password_hash, status, date_of_birth, "
+                        + "country_code, profile_completed_at, terms_accepted_at, terms_version, privacy_accepted_at, privacy_version) "
+                        + "VALUES (?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?, CURRENT_TIMESTAMP(6), "
+                        + "CURRENT_TIMESTAMP(6), ?, "
+                        + "CURRENT_TIMESTAMP(6), ?)",
+                bytes(id), email, displayName, passwordHash, dateOfBirth, countryCode,
+                termsVersion, privacyVersion);
     }
 
     public void createPersonalTenant(UUID id, String name) {
@@ -61,6 +74,70 @@ public class JdbcIdentityRepository {
                 "UPDATE email_verification_tokens SET consumed_at = CURRENT_TIMESTAMP(6) "
                         + "WHERE id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)",
                 bytes(tokenId));
+    }
+
+    public void invalidateEmailVerificationCodes(UUID userId) {
+        jdbcTemplate.update(
+                "UPDATE email_verification_codes SET consumed_at = CURRENT_TIMESTAMP(6) "
+                        + "WHERE user_id = ? AND consumed_at IS NULL",
+                bytes(userId));
+    }
+
+    public void createEmailVerificationCode(
+            UUID id, UUID userId, String codeHash, LocalDateTime expiresAt) {
+        jdbcTemplate.update(
+                "INSERT INTO email_verification_codes (id, user_id, code_hash, expires_at) "
+                        + "VALUES (?, ?, ?, ?)",
+                bytes(id), bytes(userId), codeHash, Timestamp.valueOf(expiresAt));
+    }
+
+    public Optional<VerificationCodeRecord> findLatestEmailVerificationCode(UUID userId) {
+        List<VerificationCodeRecord> codes = jdbcTemplate.query(
+                "SELECT id, code_hash, attempt_count, expires_at "
+                        + "FROM email_verification_codes "
+                        + "WHERE user_id = ? AND consumed_at IS NULL "
+                        + "ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+                (rs, rowNum) -> new VerificationCodeRecord(
+                        uuid(rs.getBytes("id")),
+                        rs.getString("code_hash"),
+                        rs.getInt("attempt_count"),
+                        rs.getTimestamp("expires_at").toLocalDateTime()),
+                bytes(userId));
+        return codes.stream().findFirst();
+    }
+
+    public int incrementEmailVerificationCodeAttempts(UUID codeId) {
+        return jdbcTemplate.update(
+                "UPDATE email_verification_codes SET attempt_count = attempt_count + 1, "
+                        + "consumed_at = CASE WHEN attempt_count + 1 >= 3 "
+                        + "THEN CURRENT_TIMESTAMP(6) ELSE consumed_at END "
+                        + "WHERE id = ? AND consumed_at IS NULL AND attempt_count < 3",
+                bytes(codeId));
+    }
+
+    public int consumeEmailVerificationCode(UUID codeId) {
+        return jdbcTemplate.update(
+                "UPDATE email_verification_codes SET consumed_at = CURRENT_TIMESTAMP(6) "
+                        + "WHERE id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)",
+                bytes(codeId));
+    }
+
+    public int countEmailVerificationCodesSince(UUID userId, LocalDateTime since) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM email_verification_codes WHERE user_id = ? AND created_at >= ?",
+                Integer.class,
+                bytes(userId),
+                Timestamp.valueOf(since));
+        return count == null ? 0 : count;
+    }
+
+    public Optional<LocalDateTime> latestEmailVerificationCodeCreatedAt(UUID userId) {
+        List<LocalDateTime> createdAt = jdbcTemplate.query(
+                "SELECT created_at FROM email_verification_codes WHERE user_id = ? "
+                        + "ORDER BY created_at DESC LIMIT 1",
+                (rs, rowNum) -> rs.getTimestamp("created_at").toLocalDateTime(),
+                bytes(userId));
+        return createdAt.stream().findFirst();
     }
 
     public void activateUser(UUID userId) {
@@ -118,11 +195,88 @@ public class JdbcIdentityRepository {
                 bytes(tokenId));
     }
 
+    public int incrementPasswordResetAttempts(UUID tokenId) {
+        return jdbcTemplate.update(
+                "UPDATE password_reset_tokens SET attempt_count = attempt_count + 1, "
+                        + "consumed_at = CASE WHEN attempt_count + 1 >= 5 "
+                        + "THEN CURRENT_TIMESTAMP(6) ELSE consumed_at END "
+                        + "WHERE id = ? AND consumed_at IS NULL AND attempt_count < 5",
+                bytes(tokenId));
+    }
+
     public void updatePassword(UUID userId, String passwordHash) {
         jdbcTemplate.update(
                 "UPDATE users SET password_hash = ?, credential_version = credential_version + 1, "
                         + "updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
                 passwordHash, bytes(userId));
+    }
+
+    /** Locks the user so that simultaneous country changes are recorded in order. */
+    public Optional<String> lockCountryCode(UUID userId) {
+        return jdbcTemplate.query(
+                "SELECT country_code FROM users WHERE id = ? FOR UPDATE",
+                (rs, rowNum) -> Optional.ofNullable(rs.getString("country_code")),
+                bytes(userId)).stream().findFirst().flatMap(code -> code);
+    }
+
+    public Optional<Residence> findResidence(UUID userId) {
+        return jdbcTemplate.query(
+                "SELECT u.country_code, c.currency_code FROM users u "
+                        + "LEFT JOIN countries c ON c.code = u.country_code WHERE u.id = ?",
+                (rs, rowNum) -> new Residence(rs.getString("country_code"), rs.getString("currency_code")),
+                bytes(userId)).stream().findFirst();
+    }
+
+    public void auditCountry(UUID tenantId, UUID userId, String previous, String current) {
+        jdbcTemplate.update(
+                "INSERT INTO identity_audit_events (id, tenant_id, user_id, action, details) "
+                        + "VALUES (?, ?, ?, ?, JSON_OBJECT('previousCountry', ?, 'country', ?))",
+                bytes(UUID.randomUUID()),
+                bytes(tenantId),
+                bytes(userId),
+                previous == null ? "COUNTRY_SELECTED" : "COUNTRY_CHANGED",
+                previous,
+                current);
+    }
+
+    public void updateCountryCode(UUID userId, String countryCode) {
+        jdbcTemplate.update(
+                "UPDATE users SET country_code = ?, profile_completed_at = CURRENT_TIMESTAMP(6), "
+                        + "updated_at = CURRENT_TIMESTAMP(6) WHERE id = ? AND status = 'ACTIVE'",
+                countryCode,
+                bytes(userId));
+    }
+
+    public Optional<OnboardingRecord> findOnboardingRecord(UUID userId) {
+        List<OnboardingRecord> records = jdbcTemplate.query(
+                "SELECT u.country_code, u.profile_completed_at, u.identity_verification_status, "
+                        + "CASE WHEN q.user_id IS NULL THEN FALSE ELSE TRUE END AS has_security_question "
+                        + "FROM users u LEFT JOIN user_security_questions q ON q.user_id = u.id "
+                        + "WHERE u.id = ? AND u.status = 'ACTIVE'",
+                (rs, rowNum) -> new OnboardingRecord(
+                        rs.getString("country_code"),
+                        rs.getTimestamp("profile_completed_at") != null,
+                        rs.getString("identity_verification_status"),
+                        rs.getBoolean("has_security_question")),
+                bytes(userId));
+        return records.stream().findFirst();
+    }
+
+    public void saveSecurityQuestion(UUID userId, String questionId, String answerHash) {
+        jdbcTemplate.update(
+                "INSERT INTO user_security_questions (user_id, question_id, answer_hash) "
+                        + "VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE question_id = VALUES(question_id), "
+                        + "answer_hash = VALUES(answer_hash), updated_at = CURRENT_TIMESTAMP(6)",
+                bytes(userId), questionId, answerHash);
+    }
+
+    public Optional<SecurityQuestionRecord> findSecurityQuestion(UUID userId) {
+        List<SecurityQuestionRecord> questions = jdbcTemplate.query(
+                "SELECT question_id, answer_hash FROM user_security_questions WHERE user_id = ?",
+                (rs, rowNum) -> new SecurityQuestionRecord(
+                        rs.getString("question_id"), rs.getString("answer_hash")),
+                bytes(userId));
+        return questions.stream().findFirst();
     }
 
     private Optional<TokenRecord> findToken(String sql, byte[] tokenHash) {
@@ -149,6 +303,22 @@ public class JdbcIdentityRepository {
     }
 
     public record TokenRecord(UUID id, UUID userId, LocalDateTime expiresAt, boolean consumed) {
+    }
+
+    public record VerificationCodeRecord(
+            UUID id, String codeHash, int attemptCount, LocalDateTime expiresAt) {
+    }
+
+    public record SecurityQuestionRecord(String questionId, String answerHash) {
+    }
+
+    /** Both values are null until the user has chosen a country. */
+    public record Residence(String countryCode, String currencyCode) {
+    }
+
+    public record OnboardingRecord(
+            String countryCode, boolean profileComplete, String identityVerificationStatus,
+            boolean securityQuestionConfigured) {
     }
 
     public record UserRecord(

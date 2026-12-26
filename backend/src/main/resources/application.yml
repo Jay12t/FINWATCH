@@ -28,12 +28,20 @@ spring:
         same-site: lax
 
 finwatch:
-  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  frontend-origins: ${FRONTEND_ORIGINS:${FRONTEND_ORIGIN:http://localhost:5173},http://127.0.0.1:5173}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  legal:
+    terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-25}
+    privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-25}
   email:
     smtp:
       enabled: ${FINWATCH_EMAIL_SMTP_ENABLED:false}
-    from: ${FINWATCH_EMAIL_FROM:noreply@finwatch.local}
+      tls-mode: ${SMTP_TLS_MODE:STARTTLS}
+    from: ${FINWATCH_EMAIL_FROM:${SMTP_USERNAME:noreply@finwatch.local}}
+    links:
+      instagram: ${FINWATCH_INSTAGRAM_URL:}
+      telegram: ${FINWATCH_TELEGRAM_URL:}
+      contact: ${FINWATCH_CONTACT_EMAIL:}
 
 management:
   endpoints:

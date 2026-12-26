@@ -43,6 +43,24 @@ class LedgerDomainTest {
     }
 
     @Test
+    void transferDebitsTheFirstAccountAndItsReversalSwapsBothSides() {
+        LedgerAccount wallet = financialLedgerAccount(AccountClass.ASSET, EntrySide.DEBIT);
+        LedgerAccount card = financialLedgerAccount(AccountClass.LIABILITY, EntrySide.CREDIT);
+        BigDecimal amount = new BigDecimal("12.34");
+
+        LedgerJournal journal = LedgerJournal.transfer(wallet, card, amount);
+        LedgerJournal reversed = journal.reversed();
+
+        assertThat(journal.entries()).extracting(LedgerEntry::side)
+                .containsExactly(EntrySide.DEBIT, EntrySide.CREDIT);
+        assertThat(reversed.entries()).extracting(LedgerEntry::side)
+                .containsExactly(EntrySide.CREDIT, EntrySide.DEBIT);
+        assertThat(reversed.entries()).extracting(LedgerEntry::ledgerAccountId)
+                .containsExactly(wallet.id(), card.id());
+        assertThat(reversed.validateForPosting()).isEqualTo(journal.validateForPosting());
+    }
+
+    @Test
     void journalRejectsUnbalancedAndCrossCurrencyEntries() {
         LedgerJournal unbalanced = new LedgerJournal(List.of(
                 new LedgerEntry(UUID.randomUUID(), EntrySide.DEBIT, new BigDecimal("10.00"), "USD"),

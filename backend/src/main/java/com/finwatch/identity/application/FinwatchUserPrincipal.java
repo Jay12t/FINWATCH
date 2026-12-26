@@ -47,4 +47,10 @@ public record FinwatchUserPrincipal(
     public boolean isCredentialsNonExpired() {
         return true;
     }
+
+    /** Spring Security asks here. Without it, its own default lets every account in, verified or not. */
+    @Override
+    public boolean isEnabled() {
+        return enabled;
+    }
 }

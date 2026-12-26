@@ -1,8 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { saveCountryOfResidence, type CurrentUser } from "../api/authApi";
 import { Button } from "./Button";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { CountrySelect } from "./CountrySelect";
 import { DeleteAccountDialog } from "./DeleteAccountDialog";
+import { PasskeySettings } from "./PasskeySettings";
 import { ThemeOptions, type ThemePreference } from "./ThemeControl";
 
 interface SettingsPageProps {
@@ -18,6 +20,8 @@ export function SettingsPage({
   theme, user, onAccountDeleted, onCountrySaved, onOpenSetup, onThemeChange,
 }: SettingsPageProps) {
   const [deleting, setDeleting] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
 
   return (
     <div className="settings-layout">
@@ -40,9 +44,37 @@ export function SettingsPage({
           <CountryForm countryCode={user.countryCode ?? ""} onSaved={onCountrySaved} />
         </SettingsRow>
         <SettingsRow
-          description="An optional question that adds a check when you reset your password."
+          description="Changing your password signs out your other devices."
+          id="password"
+          title="Password"
+        >
+          <div className="settings-security">
+            <Button
+              onClick={() => {
+                setPasswordChanged(false);
+                setChangingPassword(true);
+              }}
+              type="button"
+              variant="secondary"
+            >
+              Change password
+            </Button>
+            {passwordChanged && (
+              <p className="settings-notice" role="status">Password changed. Your other devices are signed out.</p>
+            )}
+          </div>
+        </SettingsRow>
+        <SettingsRow
+          description="Sign in with your face, fingerprint or device PIN. Your password keeps working."
+          id="passkeys"
+          title="Passkeys"
+        >
+          <PasskeySettings />
+        </SettingsRow>
+        <SettingsRow
+          description="An optional question that adds a check when you reset a forgotten password."
           id="security"
-          title="Security"
+          title="Password recovery"
         >
           <Button onClick={onOpenSetup} type="button" variant="secondary">Set up recovery question</Button>
         </SettingsRow>
@@ -66,6 +98,15 @@ export function SettingsPage({
         <a href="/privacy" rel="noreferrer" target="_blank">Privacy Policy</a>
       </p>
 
+      {changingPassword && (
+        <ChangePasswordDialog
+          onChanged={() => {
+            setChangingPassword(false);
+            setPasswordChanged(true);
+          }}
+          onClose={() => setChangingPassword(false)}
+        />
+      )}
       {deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} onDeleted={onAccountDeleted} />}
     </div>
   );

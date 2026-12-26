@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static com.finwatch.identity.infrastructure.JdbcIdentityRepository.bytes;
@@ -29,6 +28,10 @@ public class JdbcAccountEraser {
             "DELETE FROM savings_goals WHERE tenant_id = ?",
             "DELETE FROM transaction_categories WHERE tenant_id = ?",
             "DELETE FROM financial_accounts WHERE tenant_id = ?",
+            "DELETE FROM investment_holdings WHERE tenant_id = ?",
+            "DELETE FROM consent_events WHERE tenant_id = ?",
+            "DELETE FROM consent_scopes WHERE tenant_id = ?",
+            "DELETE FROM consents WHERE tenant_id = ?",
             "DELETE FROM identity_audit_events WHERE tenant_id = ?",
             "DELETE FROM tenant_memberships WHERE tenant_id = ?",
             "DELETE FROM tenants WHERE id = ?");
@@ -37,18 +40,13 @@ public class JdbcAccountEraser {
             "DELETE FROM email_verification_codes WHERE user_id = ?",
             "DELETE FROM password_reset_tokens WHERE user_id = ?",
             "DELETE FROM user_security_questions WHERE user_id = ?",
+            "DELETE FROM passkeys WHERE user_id = ?",
             "DELETE FROM users WHERE id = ?");
 
     private final JdbcTemplate jdbcTemplate;
 
     JdbcAccountEraser(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
-    }
-
-    public Optional<String> lockPasswordHash(UUID userId) {
-        return jdbcTemplate.queryForList(
-                "SELECT password_hash FROM users WHERE id = ? AND status = 'ACTIVE' FOR UPDATE",
-                String.class, bytes(userId)).stream().findFirst();
     }
 
     public boolean ownsPersonalTenantAlone(UUID tenantId, UUID userId) {

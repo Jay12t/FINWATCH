@@ -6,6 +6,7 @@ import com.finwatch.account.domain.FinancialAccount;
 import com.finwatch.dashboard.application.Dashboard.AccountBalance;
 import com.finwatch.dashboard.application.Dashboard.CurrencySummary;
 import com.finwatch.dashboard.application.Dashboard.Spending;
+import com.finwatch.dashboard.application.DashboardRepository.BalanceChange;
 import com.finwatch.dashboard.application.DashboardRepository.CategorySpending;
 import com.finwatch.dashboard.application.DashboardRepository.DailyFlow;
 import com.finwatch.ledger.application.TransactionException;
@@ -56,6 +57,7 @@ public class DashboardService {
         Map<UUID, BigDecimal> balances = dashboard.accountBalances(tenantId, to);
         List<DailyFlow> flows = dashboard.dailyFlows(tenantId, from, to);
         List<CategorySpending> spending = dashboard.spendingByCategory(tenantId, from, to);
+        List<BalanceChange> changes = to == null ? dashboard.balanceChanges(tenantId, from) : List.of();
         List<SavingsGoalView> goals = savings.listAsOf(tenantId, to);
 
         TreeSet<String> currencies = new TreeSet<>();
@@ -72,6 +74,8 @@ public class DashboardService {
                         existing.stream().filter(account -> account.currency().equals(currency)).toList(),
                         balances,
                         flows.stream().filter(flow -> flow.currency().equals(currency)).toList(),
+                        to != null ? null
+                                : changes.stream().filter(change -> change.currency().equals(currency)).toList(),
                         spending.stream().filter(item -> item.currency().equals(currency)).toList(),
                         goals.stream().filter(goal -> goal.goal().currency().equals(currency)).toList()))
                 .toList();
@@ -98,6 +102,7 @@ public class DashboardService {
             List<FinancialAccount> accounts,
             Map<UUID, BigDecimal> balances,
             List<DailyFlow> flows,
+            List<BalanceChange> changes,
             List<CategorySpending> spending,
             List<SavingsGoalView> goals) {
         Function<FinancialAccount, BigDecimal> balance =
@@ -106,13 +111,19 @@ public class DashboardService {
         BigDecimal expenses = sum(flows, DailyFlow::expenses);
         // The last recorded day can be one ahead of UTC for users in later time zones.
         LocalDate lastDay = flows.isEmpty() ? end : flows.get(flows.size() - 1).day();
+        if (changes != null && !changes.isEmpty() && changes.get(changes.size() - 1).day().isAfter(lastDay)) {
+            lastDay = changes.get(changes.size() - 1).day();
+        }
+        BigDecimal total = sum(accounts, balance);
+        FlowSeries series = FlowSeries.of(from, lastDay.isAfter(end) ? lastDay : end, flows);
         return new CurrencySummary(
                 currency,
-                sum(accounts, balance),
+                total,
                 sum(flows, DailyFlow::income),
                 expenses,
                 sum(goals, goal -> goal.progress().saved()),
-                FlowSeries.of(from, lastDay.isAfter(end) ? lastDay : end, flows),
+                series,
+                changes == null || accounts.isEmpty() ? List.of() : candles(total, series, changes),
                 spending.stream()
                         .map(item -> new Spending(item.categoryId(), item.categoryName(), item.amount(),
                                 percent(item.amount(), expenses)))
@@ -122,6 +133,14 @@ public class DashboardService {
                                 balance.apply(account).signum() > 0 ? percent(balance.apply(account), held) : null))
                         .sorted(Comparator.comparing(AccountBalance::balance).reversed())
                         .toList());
+    }
+
+    private static List<BalanceSeries.Candle> candles(
+            BigDecimal total, FlowSeries series, List<BalanceChange> changes) {
+        // Nothing was held before the period when it starts from zero with an account's first money.
+        boolean fromNothing = !changes.isEmpty() && changes.get(0).opening()
+                && total.compareTo(sum(changes, BalanceChange::amount)) == 0;
+        return BalanceSeries.of(total, series.points(), changes, fromNothing);
     }
 
     /** Returns the last day to chart. */

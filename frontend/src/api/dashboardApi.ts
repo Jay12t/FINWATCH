@@ -9,6 +9,16 @@ export interface FlowPoint {
   expenses: string;
 }
 
+/** The total balance when a step began and ended, and the most and least it reached between. */
+export interface Candle {
+  from: string;
+  to: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+}
+
 export interface CategorySpending {
   categoryId: string | null;
   categoryName: string | null;
@@ -33,6 +43,8 @@ export interface CurrencySummary {
   saved: string;
   step: "DAY" | "WEEK" | "MONTH";
   series: FlowPoint[];
+  /** Empty for a period that has ended. */
+  candles: Candle[];
   spending: CategorySpending[];
   accounts: AccountBalance[];
 }
@@ -69,7 +81,7 @@ export async function getDashboard(range: DateRange): Promise<Dashboard> {
   if (range.to) parameters.set("to", range.to);
   const dashboard = await apiJson<Dashboard>(`/api/v1/dashboard?${parameters}`);
   if (!Array.isArray(dashboard?.currencies) || !Array.isArray(dashboard.goals)
-    || dashboard.currencies.some((item) => typeof item.balance !== "string" || !Array.isArray(item.series))) {
+    || dashboard.currencies.some((item) => typeof item.balance !== "string" || !Array.isArray(item.series) || !Array.isArray(item.candles))) {
     throw new ApiError(502, "FINWATCH returned an invalid overview.");
   }
   return dashboard;

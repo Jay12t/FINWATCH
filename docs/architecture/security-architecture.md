@@ -25,15 +25,39 @@ Defined in `SecurityConfiguration`:
 | Resending a code | After 60 seconds, at most 5 in an hour |
 | Recovery link | Valid for 30 minutes, used once, stored as a SHA-256 hash |
 | Security question | Optional; the answer is hashed, and 5 wrong answers end the recovery link |
+| Sign-in attempts, in 15 minutes | 5 for one person from one address, 50 for one person, 50 from one address |
+| Emails requested, in an hour | 20 from one address, and 3 recovery links for one person |
+
+Correct passwords do not count towards the sign-in limits. Reaching a limit gives `429`, whether or not
+the account exists.
 
 Registering an email that already exists gives the same answer as a new one, and recovery does not
 say whether an address is known.
+
+## Passkeys
+
+A passkey is a second way to sign in. The password keeps working.
+
+- Spring Security creates the challenges and checks the answers, with its WebAuthn library.
+- A challenge is random, kept in the browser's own session, valid for five minutes and usable once.
+- The device must check the person's face, fingerprint or PIN each time. FINWATCH never receives them.
+- FINWATCH stores the public key. The private key stays on the device or in its maker's key store.
+- Adding one needs the current password. A person can have ten, on different devices.
+- Removing one ends the person's other sessions.
+- Resetting a password by email removes every passkey, in case someone else added one.
+- A passkey names a person. Their workspace is then found exactly as for a password.
+- Starting a passkey sign-in is limited to 50 times in 15 minutes for each address. This limit is separate
+  from the password limits. A successful sign-in does not count.
+- Passkeys belong to one domain name, taken from `FRONTEND_URL`. When the domain changes, people sign in with
+  their password and add new ones.
 
 ## Sessions
 
 - Sessions are kept on the server. The browser holds only an HttpOnly, SameSite=Lax cookie.
 - Cookies are `Secure` unless `SESSION_COOKIE_SECURE=false`, which is for local HTTP only.
 - The session ID changes at sign-in.
+- Changing a password in Settings needs the current one, and wrong ones count towards the sign-in
+  limits. The person's other sessions end, and the session making the change gets a new ID.
 - Resetting a password raises the person's credential version. Older sessions are ended at their next
   request.
 - Changes need a CSRF token from `GET /api/v1/auth/csrf`.
@@ -46,12 +70,25 @@ say whether an address is known.
 - Foreign keys include the workspace, so the database refuses links between workspaces.
 - Integration tests cover access from another workspace.
 
+## Consent and providers
+
+- No provider is connected. Any future provider call must pass `ConsentAuthorizationService` first.
+- The check covers the person, membership, workspace, provider, country, purpose, scope, end date and
+  revocation, and reads them from the database every time.
+- Verifying an identity never allows access to financial data. No consent allows moving money.
+- Every refusal gives the same answer, so it does not reveal which check failed.
+- Consent history cannot be edited. It is erased only when the person deletes their account.
+
 ## Protecting the records
 
 - Requests that move money need an `Idempotency-Key`, so a retry cannot post twice.
 - Triggers stop changes to posted entries and audit events.
 - Account numbers are limited to the last four digits by both the API and the database.
 - Bank passwords, PINs and one-time codes have no field and must never be collected.
+- A statement file is read in the browser and is never uploaded. The server receives its transactions: the
+  date, amount, direction and printed text of each line. It stores only the ticked ones, and a one-way hash
+  of the printed text to recognise the line again.
+- PDF statements are read by Mozilla's PDF.js in a separate worker, loaded only when a PDF is chosen.
 - Deleting an account needs the password, and erases the person's records from the live database.
   Backups made earlier would still hold them.
 - Email failures are logged by error type, without the address or the message.
@@ -64,17 +101,19 @@ say whether an address is known.
 
 ## Known gaps
 
-These must be closed before a public release.
+These must be closed before a public release. [Production readiness](../development/production-readiness.md)
+has the full review and the order of work.
 
-1. Wrong password attempts at sign-in are not limited.
-2. There is no second sign-in step such as an authenticator app.
-3. Production hosting, HTTPS, backups and monitoring do not exist yet.
-4. The API description pages are public. Decide whether production should show them.
-5. The terms and privacy pages are drafts without a legal review.
-6. Sign-ins and password changes are not written to an audit log.
-7. No independent security test has been done.
-8. Any signed-in member of a workspace has the same access. Roles are stored, but only personal
+1. A password on its own is still enough to sign in. There is no second step such as an authenticator app.
+2. FINWATCH is not hosted yet, and nothing watches it for failures. The online setup adds HTTPS and
+   daily backups, but the backups stay on the same server unless someone copies them.
+3. Spring Boot, Vite and Vitest are behind their latest fixes.
+4. The terms and privacy pages are drafts without a legal review.
+5. Sign-ins and password changes are not written to an audit log. Adding and removing passkeys is.
+6. No independent security test has been done.
+7. Any signed-in member of a workspace has the same access. Roles are stored, but only personal
    workspaces with one owner can be created today.
+8. Attempt limits are kept in memory, so a restart clears them. They assume one backend process.
 
 ## If a secret leaks
 

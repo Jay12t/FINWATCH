@@ -8,6 +8,7 @@ import { Button } from "./components/Button";
 import { EmptyState } from "./components/EmptyState";
 import { Icon } from "./components/Icon";
 import { InsightsPage } from "./components/InsightsPage";
+import { InvestmentsPage } from "./components/InvestmentsPage";
 import { LandingPage } from "./components/LandingPage";
 import { OnboardingPage } from "./components/OnboardingPage";
 import { OverviewPage } from "./components/OverviewPage";
@@ -75,9 +76,9 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "",
   },
   Investments: {
-    description: "Review investment accounts you choose to track manually.",
-    emptyTitle: "Investment tracking is not available yet",
-    emptyDescription: "Investment views will use information you provide. No live market data, trading, or provider connection is available in this stage.",
+    description: "What you own, at the latest prices.",
+    emptyTitle: "",
+    emptyDescription: "",
   },
   Reports: {
     description: "A summary of each month, built from your records.",
@@ -316,6 +317,7 @@ export function App() {
       <PageHeader title={section} description={page.description} />
       {section === "Overview" ? (
         <OverviewPage
+          defaultCurrency={user.defaultCurrency ?? ""}
           holderName={user.displayName}
           onOpenAccount={(id) => navigate(`${pathForSection("Accounts")}?account=${encodeURIComponent(id)}`)}
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
@@ -346,6 +348,7 @@ export function App() {
         />
       ) : section === "Accounts" ? (
         <AccountsPage
+          countryCode={user.countryCode ?? ""}
           defaultCurrency={user.defaultCurrency ?? ""}
           holderName={user.displayName}
           initialAccountId={accountParameter}
@@ -373,6 +376,8 @@ export function App() {
           onOpenAccounts={() => navigate(pathForSection("Accounts"))}
           onOpenTransactions={() => navigate(pathForSection("Transactions"))}
         />
+      ) : section === "Investments" ? (
+        <InvestmentsPage defaultCurrency={user.defaultCurrency ?? ""} />
       ) : section === "Savings" ? (
         <SavingsPage
           goalId={new URLSearchParams(path.split("?")[1] ?? "").get("goal") ?? ""}

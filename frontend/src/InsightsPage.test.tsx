@@ -7,7 +7,7 @@ import { divideMoney } from "./utils/money";
 
 const empty: CurrencySummary = {
   currency: "GHS", balance: "0", income: "0", expenses: "0", netCashFlow: "0", saved: "0", step: "DAY",
-  series: [], spending: [], accounts: [],
+  candles: [], series: [], spending: [], accounts: [],
 };
 const month = (from: string, income: string, expenses: string) => ({ from: `${from}-01`, to: `${from}-28`, income, expenses });
 const spent = (id: string | null, amount: string, percent = "0") =>

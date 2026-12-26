@@ -1,6 +1,7 @@
 package com.finwatch.identity.api;
 
 import com.finwatch.identity.application.FinwatchUserPrincipal;
+import com.finwatch.identity.application.AttemptLimiter;
 import com.finwatch.identity.application.IdentityService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
@@ -17,10 +18,6 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,23 +34,23 @@ import java.util.UUID;
 @RequestMapping("/api/v1/auth")
 public class IdentityController {
     private final IdentityService identityService;
+    private final AttemptLimiter limiter;
     private final AuthenticationManager authenticationManager;
-    private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
-    private final SecurityContextRepository securityContextRepository;
+    private final SessionOpener sessions;
     private final String termsVersion;
     private final String privacyVersion;
 
     public IdentityController(
             IdentityService identityService,
+            AttemptLimiter limiter,
             AuthenticationManager authenticationManager,
-            SessionAuthenticationStrategy sessionAuthenticationStrategy,
-            SecurityContextRepository securityContextRepository,
+            SessionOpener sessions,
             @Value("${finwatch.legal.terms-version}") String termsVersion,
             @Value("${finwatch.legal.privacy-version}") String privacyVersion) {
         this.identityService = identityService;
+        this.limiter = limiter;
         this.authenticationManager = authenticationManager;
-        this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
-        this.securityContextRepository = securityContextRepository;
+        this.sessions = sessions;
         this.termsVersion = termsVersion;
         this.privacyVersion = privacyVersion;
     }
@@ -65,7 +62,9 @@ public class IdentityController {
 
     @PostMapping("/register")
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
-    public MessageResponse register(@Valid @RequestBody RegisterRequest request) {
+    public MessageResponse register(
+            @Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest) {
+        limiter.beforeEmail(servletRequest.getRemoteAddr());
         identityService.register(
                 request.email(),
                 request.displayName(),
@@ -82,7 +81,9 @@ public class IdentityController {
 
     @PostMapping("/verification-resend")
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
-    public MessageResponse resendVerification(@Valid @RequestBody EmailRequest request) {
+    public MessageResponse resendVerification(
+            @Valid @RequestBody EmailRequest request, HttpServletRequest servletRequest) {
+        limiter.beforeEmail(servletRequest.getRemoteAddr());
         identityService.resendVerificationCode(request.email());
         return new MessageResponse(
                 "If the supplied address has a pending account, a verification code will be sent.");
@@ -93,23 +94,42 @@ public class IdentityController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse) {
-        Authentication authentication;
+        limiter.beforeSignIn(request.email(), servletRequest.getRemoteAddr());
+        FinwatchUserPrincipal principal;
         try {
-            authentication = authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(
-                            request.email().trim().toLowerCase(Locale.ROOT),
-                            request.password()));
+            principal = signIn(request.email(), request.password(), servletRequest, servletResponse);
         } catch (AuthenticationException exception) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
+        limiter.signedIn(request.email(), servletRequest.getRemoteAddr());
+        return currentUser(principal);
+    }
 
-        servletRequest.getSession(true);
-        sessionAuthenticationStrategy.onAuthentication(authentication, servletRequest, servletResponse);
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authentication);
-        SecurityContextHolder.setContext(context);
-        securityContextRepository.saveContext(context, servletRequest, servletResponse);
-        return currentUser((FinwatchUserPrincipal) authentication.getPrincipal());
+    private FinwatchUserPrincipal signIn(
+            String email, String password, HttpServletRequest servletRequest, HttpServletResponse servletResponse) {
+        Authentication authentication = authenticationManager.authenticate(
+                UsernamePasswordAuthenticationToken.unauthenticated(email.trim().toLowerCase(Locale.ROOT), password));
+        sessions.open(authentication, servletRequest, servletResponse);
+        return (FinwatchUserPrincipal) authentication.getPrincipal();
+    }
+
+    /** Wrong passwords count towards the sign-in limits, so an open session cannot be used to guess. */
+    @PostMapping("/password-change")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(
+            Authentication authentication,
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse) {
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof FinwatchUserPrincipal principal)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An authenticated user is required");
+        }
+        limiter.beforeSignIn(principal.email(), servletRequest.getRemoteAddr());
+        identityService.changePassword(principal.userId(), request.currentPassword(), request.newPassword());
+        limiter.signedIn(principal.email(), servletRequest.getRemoteAddr());
+        // This session was opened with the old password, so it has to be opened again.
+        signIn(principal.email(), request.newPassword(), servletRequest, servletResponse);
     }
 
     @GetMapping("/me")
@@ -138,7 +158,9 @@ public class IdentityController {
 
     @PostMapping("/password-recovery")
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
-    public RecoveryResponse requestPasswordRecovery(@Valid @RequestBody EmailRequest request) {
+    public RecoveryResponse requestPasswordRecovery(
+            @Valid @RequestBody EmailRequest request, HttpServletRequest servletRequest) {
+        limiter.beforeRecovery(request.email(), servletRequest.getRemoteAddr());
         identityService.requestPasswordReset(request.email());
         return new RecoveryResponse("If an eligible account exists, password recovery instructions will be sent.");
     }
@@ -181,6 +203,11 @@ public class IdentityController {
     public record LoginRequest(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 1024) String password) {
+    }
+
+    public record ChangePasswordRequest(
+            @NotBlank @Size(max = 1024) String currentPassword,
+            @NotBlank @Size(min = 12, max = 1024) String newPassword) {
     }
 
     public record EmailRequest(@NotBlank @Email @Size(max = 254) String email) {
@@ -233,7 +260,7 @@ public class IdentityController {
             String role,
             String countryCode,
             String defaultCurrency) {
-        private static CurrentUserResponse from(FinwatchUserPrincipal principal, Residence residence) {
+        static CurrentUserResponse from(FinwatchUserPrincipal principal, Residence residence) {
             return new CurrentUserResponse(
                     principal.userId(),
                     principal.tenantId(),

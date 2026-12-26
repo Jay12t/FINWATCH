@@ -1,6 +1,7 @@
 package com.finwatch.identity.application;
 
 import com.finwatch.identity.infrastructure.JdbcAccountEraser;
+import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,16 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AccountDeletionService {
     private final JdbcAccountEraser eraser;
+    private final JdbcIdentityRepository identities;
     private final PasswordEncoder passwordEncoder;
 
-    AccountDeletionService(JdbcAccountEraser eraser, PasswordEncoder passwordEncoder) {
+    AccountDeletionService(
+            JdbcAccountEraser eraser, JdbcIdentityRepository identities, PasswordEncoder passwordEncoder) {
         this.eraser = eraser;
+        this.identities = identities;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
     public void delete(FinwatchUserPrincipal principal, String password, Reason reason, String comment) {
-        String passwordHash = eraser.lockPasswordHash(principal.userId())
+        String passwordHash = identities.lockPasswordHash(principal.userId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "An active user is required."));
         if (!passwordEncoder.matches(password, passwordHash)) {

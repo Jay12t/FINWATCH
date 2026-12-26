@@ -17,6 +17,7 @@ import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 import { PhoneTransactionList } from "./PhoneTransactionList";
+import { StatementImport } from "./StatementImport";
 import { TransactionForm } from "./TransactionForm";
 import { TransactionRow, typeLabels } from "./TransactionRow";
 
@@ -54,6 +55,7 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
   const [page, setPage] = useState(0);
   const [refreshCount, setRefreshCount] = useState(0);
   const [adding, setAdding] = useState(startAdding);
+  const [importing, setImporting] = useState(false);
   const [reversingId, setReversingId] = useState("");
   // Retrying a reversal reuses its key, so an unclear network failure cannot be applied twice.
   const reversalKeys = useRef(new Map<string, string>());
@@ -115,6 +117,12 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
     setAdding(true);
   }
 
+  function openImport() {
+    setActionError("");
+    setNotice("");
+    setImporting(true);
+  }
+
   function chooseType(next: TransactionType | "") {
     setType(next);
     setPage(0);
@@ -123,6 +131,11 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
   const addButton = activeAccounts.length > 0 && (
     <Button aria-label="Add transaction" onClick={openForm}>
       <Icon name="plus" size={17} /> {isPhone ? "Add" : "Add transaction"}
+    </Button>
+  );
+  const importButton = activeAccounts.length > 0 && (
+    <Button onClick={openImport} variant="secondary">
+      <Icon name="download" size={17} /> Import statement
     </Button>
   );
   const typeChoices: [TransactionType | "", string][] = [
@@ -134,7 +147,7 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
       {!isPhone && (
         <div className="accounts-toolbar">
           <p className="accounts-description">Saved transactions are never edited. Reverse one to correct it.</p>
-          {addButton}
+          <div className="toolbar-actions">{importButton}{addButton}</div>
         </div>
       )}
 
@@ -194,6 +207,7 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
               </div>
             )}
           </div>
+          {isPhone && importButton}
           {isPhone && (
             <div aria-label="Type" className="phone-chips" role="group">
               {typeChoices.map(([value, label]) => (
@@ -246,6 +260,25 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
             </nav>
           )}
         </>
+      )}
+
+      {importing && data && activeAccounts.length > 0 && (
+        <StatementImport
+          accounts={activeAccounts}
+          categories={data.categories}
+          initialAccountId={accountId}
+          onClose={() => setImporting(false)}
+          onImported={(result, account) => {
+            setImporting(false);
+            setPage(0);
+            setNotice([
+              `${result.imported} transaction${result.imported === 1 ? "" : "s"} saved.`,
+              result.skipped > 0 ? `${result.skipped} had been imported before.` : "",
+              `${account.name} is now ${formatMoney(result.balance, account.currency)}.`,
+            ].filter(Boolean).join(" "));
+            refresh();
+          }}
+        />
       )}
 
       {adding && data && activeAccounts.length > 0 && (

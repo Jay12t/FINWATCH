@@ -24,7 +24,11 @@ public record Dashboard(
         List<CurrencySummary> currencies,
         List<SavingsGoalView> openGoals) {
 
-    /** Every currency has its own figures because there is no exchange rate to combine them with. */
+    /**
+     * Every currency has its own figures because there is no exchange rate to combine them with.
+     *
+     * @param candles empty for a period that has ended, and for a currency without tracked accounts
+     */
     public record CurrencySummary(
             String currency,
             BigDecimal balance,
@@ -32,6 +36,7 @@ public record Dashboard(
             BigDecimal expenses,
             BigDecimal saved,
             FlowSeries series,
+            List<BalanceSeries.Candle> candles,
             List<Spending> spending,
             List<AccountBalance> accounts) {
         public BigDecimal netCashFlow() {

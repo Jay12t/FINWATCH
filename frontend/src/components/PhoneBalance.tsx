@@ -26,7 +26,7 @@ export function PhoneBalance({ summary, note, onAdd, onTransfer, onSave, onRepor
         <div className="phone-balance-total">
           <dt>Total balance</dt>
           <dd>{tracked ? money(summary.balance) : "—"}</dd>
-          <dd className="phone-balance-note">{tracked ? note : `No ${summary.currency} accounts tracked by then`}</dd>
+          <dd className="phone-balance-note">{tracked ? note : `No ${summary.currency} accounts tracked`}</dd>
         </div>
         <div>
           <dt><Icon name="arrow-down" size={14} />Income</dt>

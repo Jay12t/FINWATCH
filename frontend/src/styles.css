@@ -3346,7 +3346,7 @@ button:disabled {
 /* Light mode: solid lemon green where dark mode uses a faint tint or a thin line. */
 :root[data-theme="light"] :is(
   .empty-state-icon, 
-  .profile-avatar, .auth-feedback-icon, .account-type-icon, .account-status-active, .theme-option-active, .transaction-type label:has(input:checked),
+  .auth-feedback-icon, .account-type-icon, .account-status-active, .theme-option-active, .transaction-type label:has(input:checked),
   .survey-option:has(input:checked)
 ) {
   border-color: var(--accent);
@@ -6290,5 +6290,795 @@ body::before {
   .overview-panel,
   .overview-stats > div {
     break-inside: avoid;
+  }
+}
+
+/* On a phone the top of the page is one plain colour, so the phone's own status bar runs into it. */
+@media (max-width: 720px) {
+  body {
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
+  }
+
+  body::before {
+    -webkit-mask-image: linear-gradient(transparent, #000 180px);
+    mask-image: linear-gradient(transparent, #000 180px);
+  }
+
+  .landing-header {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .topbar {
+    height: calc(60px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* The page fades out under the bar instead of being cut by a line. */
+  .topbar::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -22px;
+    background: linear-gradient(var(--background) 62%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+}
+
+.settings-security {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+/* On a phone a short form is a sheet over about half the screen, and a long one is a page. */
+@media (max-width: 720px) {
+  .account-form-backdrop:not(.form-page) .account-form-dialog {
+    max-height: 60vh;
+    max-height: 60dvh;
+    padding-top: 16px;
+  }
+
+  .account-form-backdrop:not(.form-page) .account-form-heading {
+    margin-bottom: 12px;
+  }
+
+  .account-form-backdrop:not(.form-page) .transaction-form {
+    gap: 10px;
+  }
+
+  .form-page {
+    display: block;
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .form-page .account-form-dialog {
+    min-height: 100%;
+    max-height: none;
+    overflow: visible;
+    padding-top: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--glass-glow);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .form-page .account-form-heading {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    margin: 0 -17px 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 17px 14px;
+    background: linear-gradient(var(--background) 72%, transparent);
+  }
+
+  .form-page .account-form-actions {
+    margin-top: 12px;
+  }
+
+  .form-page .account-form-actions .button {
+    flex: 1;
+    min-height: 50px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .form-page .account-form-heading .button {
+    margin-left: -12px;
+  }
+}
+
+/* Pie slices. Lemon is the brand color; the others were checked for color blindness beside each other. */
+:root {
+  --share-1: var(--lemon);
+  --share-2: #3987e5;
+  --share-3: #d95926;
+  --share-4: #9085e9;
+  --share-5: #199e70;
+  --share-other: var(--chart-other);
+}
+
+:root[data-theme="light"] {
+  --share-2: #2a78d6;
+  --share-3: #eb6834;
+  --share-4: #7a4fd0;
+  --share-5: #12a594;
+}
+
+.share-chart {
+  display: grid;
+  gap: 20px;
+}
+
+.share-pie {
+  position: relative;
+  width: min(100%, 190px);
+  margin: 0 auto;
+}
+
+.share-pie svg {
+  display: block;
+  width: 100%;
+  transform: rotate(-90deg);
+}
+
+.share-pie circle {
+  fill: none;
+  stroke-width: 18;
+}
+
+.share-pie > div {
+  position: absolute;
+  inset: 27%;
+  display: grid;
+  align-content: center;
+  color: var(--text);
+  text-align: center;
+  pointer-events: none;
+}
+
+.share-pie strong {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.share-pie span {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opportunity-list,
+.news-list {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.opportunity-list li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 3px 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.opportunity-list p {
+  grid-column: 2;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.opportunity-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  grid-row: span 2;
+  border-radius: 12px;
+  background: var(--lemon);
+  color: #111111;
+  place-items: center;
+}
+
+.news-list a {
+  display: grid;
+  min-height: 44px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.news-list a:hover strong {
+  text-decoration: underline;
+}
+
+.news-source {
+  grid-column: 1 / -1;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.news-list li + li {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.investments-page {
+  display: grid;
+  gap: 18px;
+}
+
+.investment-add {
+  justify-self: start;
+}
+
+.holding-list,
+.shock-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holding-list li + li {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.holding-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.holding-line strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.holding-list > .holding-line strong {
+  flex: 1;
+}
+
+.holding-actions {
+  display: flex;
+  margin-right: -10px;
+}
+
+.price-change {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.price-up {
+  color: #22b65b;
+}
+
+.price-down {
+  color: var(--negative);
+}
+
+:root[data-theme="light"] .price-up {
+  color: #0b7a35;
+}
+
+.shock-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--glass-solid);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.instrument-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.instrument-list label {
+  display: grid;
+  min-height: 48px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.instrument-list label:has(input:checked) {
+  border-color: var(--lemon);
+  background: rgba(var(--accent-rgb), .16);
+}
+
+.instrument-list input {
+  accent-color: var(--lemon);
+}
+
+/* The logo is a flat coin, not a raised key. */
+.brand-mark {
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+/* A lemon ring around dark initials, like the holder's mark on a card. */
+.profile-avatar {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--background);
+  background: linear-gradient(145deg, #3a3a3a, #0c0c0c 70%);
+  box-shadow: 0 0 0 2px var(--lemon);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: .3px;
+}
+
+@media (max-width: 720px) {
+  .topbar-logo {
+    display: flex;
+    width: auto;
+    align-items: center;
+    gap: 9px;
+    color: var(--text);
+  }
+
+  .topbar-logo .brand-name {
+    font-size: 17px;
+  }
+
+  .profile-trigger {
+    min-width: 44px;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .profile-trigger > svg {
+    display: none;
+  }
+}
+
+.auth-passkey {
+  justify-self: center;
+}
+
+.passkey-list {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 10px;
+  list-style: none;
+}
+
+.passkey-list li {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.passkey-list strong,
+.passkey-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.passkey-list small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.passkey-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--lemon);
+  color: #111111;
+  place-items: center;
+}
+
+/* The balance chart: one candle for each day, week or month. */
+.balance-change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+}
+
+.balance-change strong {
+  color: var(--text);
+  font-size: 18px;
+}
+
+.balance-change > span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.candle-up {
+  background: var(--lemon);
+  color: #111111;
+}
+
+.candle-down {
+  background: var(--negative);
+  color: var(--danger-text, #111111);
+}
+
+.candle-flat {
+  background: var(--muted);
+}
+
+.candle-step {
+  position: relative;
+  cursor: pointer;
+}
+
+.candle-wick,
+.candle-body {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.candle-wick {
+  width: 2px;
+}
+
+.candle-body {
+  width: min(62%, 16px);
+  min-width: 3px;
+  min-height: 3px;
+  border-radius: 3px;
+}
+
+:root[data-theme="light"] .candle-body.candle-up,
+:root[data-theme="light"] .chart-key.candle-up {
+  box-shadow: inset 0 0 0 1px rgba(17, 17, 17, .6);
+}
+
+:root[data-theme="light"] .candle-wick.candle-up {
+  background: #111111;
+}
+
+.candle-legend {
+  margin: 16px 0 0;
+}
+
+.chart-periods {
+  display: flex;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 16px;
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--glass-well);
+  box-shadow: var(--glass-press);
+}
+
+.chart-periods button {
+  min-width: 56px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.chart-periods button[aria-pressed="true"] {
+  background: var(--lemon);
+  color: #111111;
+}
+
+.overview-panel-heading .select-control {
+  width: auto;
+}
+
+/* Statement import */
+.toolbar-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.statement-file {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--glass-well);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: center;
+}
+
+.statement-file:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.statement-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.statement-file strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.statement-file-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--lemon);
+  color: #111111;
+}
+
+.statement-privacy {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.statement-privacy .icon,
+.statement-privacy svg {
+  flex: 0 0 auto;
+}
+
+.statement-sample {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.statement-sample td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.statement-summary {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.statement-summary span:first-child {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.statement-choose {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.statement-lines {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statement-lines li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--glass);
+}
+
+.statement-lines .statement-line-off {
+  background: none;
+}
+
+.statement-line-off > :not([type="checkbox"]) {
+  opacity: .72;
+}
+
+.statement-lines input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--lemon);
+}
+
+.statement-lines li > strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.statement-description {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.statement-description:is(:hover, :focus) {
+  border-color: var(--border-strong);
+}
+
+.statement-lines li > div {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 6px 10px;
+  padding-left: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.statement-lines select {
+  max-width: 140px;
+  min-height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.statement-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--surface-hover);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.statement-balance {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.statement-balance label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.statement-balance label:has(input:checked) {
+  border-color: var(--border-strong);
+  background: var(--glass);
+}
+
+.statement-balance input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--lemon);
+}
+
+.statement-balance span {
+  display: grid;
+  gap: 2px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.statement-balance strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.statement-balance p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .transactions-page > .button-secondary {
+    justify-content: center;
+  }
+
+  /* iPhone text boxes under 16px make Safari zoom the whole page in. */
+  .statement-description {
+    font-size: 16px;
+  }
+
+  /* Safari cuts fixed layers off above its own bar. Both fade out before that, so no line shows. */
+  body::before {
+    -webkit-mask-image: linear-gradient(transparent, #000 180px, #000 calc(100% - 160px), transparent);
+    mask-image: linear-gradient(transparent, #000 180px, #000 calc(100% - 160px), transparent);
+  }
+
+  .mobile-bottom-nav {
+    box-shadow: var(--glass-shine), 0 1px 8px rgba(0, 0, 0, .14);
   }
 }

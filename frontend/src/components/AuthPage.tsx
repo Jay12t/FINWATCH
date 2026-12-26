@@ -10,6 +10,7 @@ import {
   type CurrentUser,
 } from "../api/authApi";
 import { ApiError } from "../api/client";
+import { passkeysSupported, signInWithPasskey } from "../api/passkeyApi";
 import { BrandMark } from "./BrandMark";
 import { Button } from "./Button";
 import { CountrySelect } from "./CountrySelect";
@@ -211,12 +212,24 @@ export function AuthPage({
       } else {
         await resetPassword(token, password, securityAnswer || undefined);
         onPasswordReset?.();
-        setSuccess("Password updated. You can now sign in.");
+        setSuccess("Password updated. You can now sign in. For your safety, any passkeys were removed; add them again in Settings.");
         setPassword("");
         setSecurityAnswer("");
       }
     } catch (requestError) {
       setError(messageFrom(requestError));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function usePasskey() {
+    setError("");
+    setSubmitting(true);
+    try {
+      onSignedIn(await signInWithPasskey());
+    } catch (passkeyError) {
+      setError(messageFrom(passkeyError));
     } finally {
       setSubmitting(false);
     }
@@ -397,6 +410,17 @@ export function AuthPage({
               >
                 {submitting ? "Please wait…" : submitLabel(view)}
               </Button>
+              {view === "login" && passkeysSupported() && (
+                <Button
+                  className="auth-passkey"
+                  disabled={submitting}
+                  onClick={() => void usePasskey()}
+                  type="button"
+                  variant="secondary"
+                >
+                  <Icon name="key" size={17} /> Sign in with a passkey
+                </Button>
+              )}
             </form>
           )}
 

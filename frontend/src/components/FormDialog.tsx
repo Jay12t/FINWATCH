@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "./Button";
+import { FormPageClose } from "./FormPageClose";
 import { Icon } from "./Icon";
 
 interface FormDialogProps {
@@ -8,6 +9,8 @@ interface FormDialogProps {
   submitLabel: string;
   /** Marks an action that cannot be undone. */
   destructive?: boolean;
+  /** Fills the phone's screen, for a form too long for a small sheet. */
+  page?: boolean;
   children: ReactNode;
   onClose: () => void;
   /** Replaces Cancel with a way back to an earlier step. */
@@ -19,7 +22,7 @@ interface FormDialogProps {
 
 /** A modal form that reports errors in place and cannot be closed or resubmitted while saving. */
 export function FormDialog({
-  eyebrow, title, submitLabel, destructive = false, children, onClose, onBack, validate, onSubmit,
+  eyebrow, title, submitLabel, destructive = false, page = false, children, onClose, onBack, validate, onSubmit,
 }: FormDialogProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,7 +52,7 @@ export function FormDialog({
   }
 
   return (
-    <div className="account-form-backdrop" onMouseDown={(event) => {
+    <div className={`account-form-backdrop${page ? " form-page" : ""}`} onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
       <section
@@ -63,9 +66,13 @@ export function FormDialog({
             <p className="page-eyebrow">{eyebrow}</p>
             <h2 id="form-dialog-title">{title}</h2>
           </div>
-          <Button aria-label="Close form" disabled={busy} onClick={onClose} type="button" variant="quiet">
-            <Icon name="x" size={20} />
-          </Button>
+          {page ? (
+            <FormPageClose busy={busy} label="Close form" onClose={onBack ?? onClose} />
+          ) : (
+            <Button aria-label="Close form" disabled={busy} onClick={onClose} type="button" variant="quiet">
+              <Icon name="x" size={20} />
+            </Button>
+          )}
         </div>
         <form className="transaction-form" noValidate onSubmit={(event) => void submit(event)}>
           {children}

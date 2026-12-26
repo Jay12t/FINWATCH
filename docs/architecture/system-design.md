@@ -15,7 +15,7 @@ flowchart LR
 ```
 
 - In local development the Vite server serves the pages and passes `/api` to the backend, so the
-  browser sees one address. This is a development server. No production hosting is set up yet.
+  browser sees one address. This is a development server. For a public server see [Going online](../development/going-online.md).
 - There is one backend process, with no message queue, cache server or scheduled job.
 - Sign-in sessions are held in the backend's memory. Restarting it signs everyone out, and running
   more than one copy would need shared session storage.
@@ -34,6 +34,8 @@ Each module is a package under `backend/src/main/java/com/finwatch`.
 | `savings` | Goals, contributions and withdrawals, posted through the ledger | `ledger`, `account` |
 | `dashboard` | Read-only totals for a period | `account`, `savings`, `ledger` |
 | `activity` | Public combined counts, kept for five minutes | |
+| `consent` | Permissions people give, and the check before a provider is used | `identity`, `country` |
+| `providers` | Interfaces for future providers. None is connected | `consent`, `identity` |
 | `config` | Security rules and the session check | `identity` |
 
 Modules with private endpoints also use `identity` to know who is signed in.
@@ -42,7 +44,8 @@ Inside a module, code is layered:
 
 1. `api`: controllers, request checks and response shapes.
 2. `application`: use cases, transactions and the interfaces the module needs.
-3. `domain`: business rules without Spring or SQL. Only `account`, `ledger` and `savings` have one.
+3. `domain`: business rules without Spring or SQL. Only `account`, `ledger`, `savings` and
+   `consent` have one.
 4. `infrastructure`: SQL and email.
 
 ## How a change is saved

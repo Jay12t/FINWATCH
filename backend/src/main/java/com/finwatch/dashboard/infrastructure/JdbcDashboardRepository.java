@@ -83,6 +83,43 @@ public class JdbcDashboardRepository implements DashboardRepository {
     }
 
     @Override
+    public List<BalanceChange> balanceChanges(UUID tenantId, LocalDate from) {
+        String opening = "transaction_record.transaction_type IN ('OPENING_BALANCE', 'BALANCE_ADJUSTMENT')";
+        return jdbcTemplate.query(
+                "SELECT currency, day, amount, opening FROM ("
+                        + "SELECT entry.currency, " + opening + " AS opening, "
+                        + "DATE(MIN(IF(" + opening + ", first_record.occurred_at, transaction_record.occurred_at))) AS day, "
+                        + "MIN(transaction_record.created_at) AS created_at, "
+                        + "SUM(IF(entry.side = 'DEBIT', entry.amount, -entry.amount)) AS amount "
+                        + "FROM ledger_accounts ledger "
+                        + "JOIN financial_accounts account ON account.tenant_id = ledger.tenant_id "
+                        + "AND account.id = ledger.financial_account_id "
+                        + "AND account.include_in_tracking = TRUE AND account.status <> 'ARCHIVED' "
+                        + "JOIN ledger_entries entry ON entry.tenant_id = ledger.tenant_id "
+                        + "AND entry.ledger_account_id = ledger.id "
+                        + "JOIN financial_transactions transaction_record "
+                        + "ON transaction_record.tenant_id = entry.tenant_id "
+                        + "AND transaction_record.id = entry.transaction_id AND transaction_record.status = 'POSTED' "
+                        + "JOIN (SELECT earliest.ledger_account_id, MIN(first_transaction.occurred_at) AS occurred_at "
+                        + "FROM ledger_entries earliest JOIN financial_transactions first_transaction "
+                        + "ON first_transaction.tenant_id = earliest.tenant_id "
+                        + "AND first_transaction.id = earliest.transaction_id AND first_transaction.status = 'POSTED' "
+                        + "WHERE earliest.tenant_id = ? GROUP BY earliest.ledger_account_id) first_record "
+                        + "ON first_record.ledger_account_id = ledger.id "
+                        + "WHERE ledger.tenant_id = ? "
+                        + "GROUP BY entry.currency, opening, IF(" + opening + ", ledger.id, transaction_record.id)"
+                        + ") changes WHERE day >= ? AND amount <> 0 ORDER BY day, opening DESC, created_at",
+                (resultSet, rowNum) -> new BalanceChange(
+                        resultSet.getString("currency"),
+                        resultSet.getObject("day", LocalDate.class),
+                        resultSet.getBigDecimal("amount"),
+                        resultSet.getBoolean("opening")),
+                bytes(tenantId),
+                bytes(tenantId),
+                from);
+    }
+
+    @Override
     public List<CategorySpending> spendingByCategory(UUID tenantId, LocalDate from, LocalDate to) {
         List<Object> parameters = new ArrayList<>(List.of(bytes(tenantId), from));
         String until = until(to, parameters);

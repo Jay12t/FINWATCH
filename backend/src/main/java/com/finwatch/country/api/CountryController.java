@@ -3,6 +3,7 @@ package com.finwatch.country.api;
 import com.finwatch.country.application.Country;
 import com.finwatch.country.application.Country.Availability;
 import com.finwatch.country.application.Country.IdentityDocument;
+import com.finwatch.country.application.Country.Institution;
 import com.finwatch.country.application.Country.ProviderKind;
 import com.finwatch.country.application.Country.Services;
 import com.finwatch.country.application.CountryService;
@@ -39,7 +40,8 @@ class CountryController {
             Availability identityVerification,
             List<IdentityDocument> identityDocuments,
             Availability accountConnections,
-            List<ProviderResponse> providers) {
+            List<ProviderResponse> providers,
+            List<Institution> institutions) {
         private static CountryServicesResponse from(Services services) {
             return new CountryServicesResponse(
                     services.country(),
@@ -49,7 +51,8 @@ class CountryController {
                     services.availability(ProviderKind.FINANCIAL_DATA),
                     services.providers().stream()
                             .map(provider -> new ProviderResponse(provider.code(), provider.name(), provider.kind()))
-                            .toList());
+                            .toList(),
+                    services.institutions());
         }
     }
 

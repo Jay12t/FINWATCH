@@ -204,11 +204,33 @@ public class JdbcIdentityRepository {
                 bytes(tokenId));
     }
 
+    /** Locks the user, so that simultaneous password changes and deletions happen one after another. */
+    public Optional<String> lockPasswordHash(UUID userId) {
+        return jdbcTemplate.queryForList(
+                "SELECT password_hash FROM users WHERE id = ? AND status = 'ACTIVE' FOR UPDATE",
+                String.class, bytes(userId)).stream().findFirst();
+    }
+
     public void updatePassword(UUID userId, String passwordHash) {
         jdbcTemplate.update(
                 "UPDATE users SET password_hash = ?, credential_version = credential_version + 1, "
                         + "updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
                 passwordHash, bytes(userId));
+    }
+
+    /** Ends every session of this person, because each one remembers the version it was opened with. */
+    public void raiseCredentialVersion(UUID userId) {
+        jdbcTemplate.update(
+                "UPDATE users SET credential_version = credential_version + 1, "
+                        + "updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+                (Object) bytes(userId));
+    }
+
+    public void auditPasskey(UUID tenantId, UUID userId, String action) {
+        jdbcTemplate.update(
+                "INSERT INTO identity_audit_events (id, tenant_id, user_id, action, details) "
+                        + "VALUES (?, ?, ?, ?, JSON_OBJECT())",
+                bytes(UUID.randomUUID()), bytes(tenantId), bytes(userId), action);
     }
 
     /** Locks the user so that simultaneous country changes are recorded in order. */
@@ -297,7 +319,7 @@ public class JdbcIdentityRepository {
                 .array();
     }
 
-    private static UUID uuid(byte[] value) {
+    static UUID uuid(byte[] value) {
         ByteBuffer buffer = ByteBuffer.wrap(value);
         return new UUID(buffer.getLong(), buffer.getLong());
     }

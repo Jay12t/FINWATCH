@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CurrentUser } from "../api/authApi";
 import { useSlidingIndicator } from "../utils/useSlidingIndicator";
+import { useIsPhone } from "../utils/useIsPhone";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icon";
 import { NavArrow } from "./NavArrow";
@@ -61,6 +62,8 @@ export function AppShell({
     };
   }, []);
 
+  const isPhone = useIsPhone();
+
   function navigate(section: AppSection) {
     onNavigate(section);
     setMoreOpen(false);
@@ -79,6 +82,7 @@ export function AppShell({
         <header className="topbar">
           <button aria-label="FINWATCH overview" className="topbar-logo" onClick={() => navigate("Overview")} type="button">
             <BrandMark />
+            {isPhone && <span aria-hidden="true" className="brand-name">FINWATCH<span>.</span></span>}
           </button>
           <ThemeControl theme={theme} onThemeChange={onThemeChange} />
           <ProfileMenu

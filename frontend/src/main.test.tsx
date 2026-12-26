@@ -222,7 +222,7 @@ describe("FINWATCH application shell", () => {
     expect(loader()).toBeNull();
 
     // A page that needs no data opens at once.
-    fireEvent.click(within(screen.getByLabelText("Main navigation")).getByRole("button", { name: "Investments" }));
+    fireEvent.click(within(screen.getByLabelText("Main navigation")).getByRole("button", { name: "Settings" }));
     expect(loader()).toBeNull();
   });
 

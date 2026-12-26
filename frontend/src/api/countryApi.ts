@@ -10,10 +10,17 @@ export interface Country {
 
 export type Availability = "AVAILABLE" | "UNAVAILABLE";
 
+/** A name to choose for an account added by hand. FINWATCH is not connected to it. */
+export interface Institution {
+  kind: "BANK" | "MOBILE_MONEY";
+  name: string;
+}
+
 export interface CountryServices {
   country: Country;
   identityVerification: Availability;
   accountConnections: Availability;
+  institutions: Institution[];
 }
 
 export async function listCountries(): Promise<Country[]> {

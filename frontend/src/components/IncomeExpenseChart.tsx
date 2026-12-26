@@ -13,9 +13,9 @@ export function axisMaximum(value: number): number {
   return step * power;
 }
 
-const axisNumber = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+export const axisNumber = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
 
-function pointLabel(point: FlowPoint, step: CurrencySummary["step"], short = false): string {
+export function pointLabel(point: Pick<FlowPoint, "from" | "to">, step: CurrencySummary["step"], short = false): string {
   const start = formatDate(point.from);
   if (step === "MONTH") {
     const [, month, year] = start.split(" ");

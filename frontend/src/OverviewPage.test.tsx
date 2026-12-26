@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { axisRange } from "./components/BalanceChart";
 import { axisMaximum } from "./components/IncomeExpenseChart";
 import { OverviewPage } from "./components/OverviewPage";
 import { localDate } from "./utils/dates";
-import { customRange, rangeFor } from "./utils/periods";
 
 // The weekly card loads its own seven days and has its own tests.
 vi.mock("./components/WeekSpending", () => ({
@@ -12,6 +12,7 @@ vi.mock("./components/WeekSpending", () => ({
 
 let dashboardResponse: () => Response;
 let historyItems: unknown[];
+let newsResponse: () => Response;
 let accounts: unknown[];
 let requests: URL[];
 
@@ -21,6 +22,11 @@ const cedis = {
   series: [
     { from: "2026-03-01", to: "2026-03-01", income: "500", expenses: "0" },
     { from: "2026-03-02", to: "2026-03-02", income: "0", expenses: "100.5" },
+  ],
+  candles: [
+    { from: "2026-03-01", to: "2026-03-01", open: "1000", high: "1500", low: "1000", close: "1500" },
+    { from: "2026-03-02", to: "2026-03-02", open: "1500", high: "1500", low: "1300.25", close: "1399.5" },
+    { from: "2026-03-03", to: "2026-03-03", open: "1399.5", high: "1399.5", low: "1399.5", close: "1399.5" },
   ],
   spending: [
     { categoryId: "c1", categoryName: "Food", amount: "75.5", percent: "75.1" },
@@ -33,7 +39,7 @@ const cedis = {
 };
 const dollars = {
   ...cedis, currency: "USD", balance: "70", income: "0", expenses: "0", netCashFlow: "0", saved: "0",
-  spending: [], accounts: [],
+  spending: [], accounts: [], candles: [],
 };
 const dashboard = {
   from: "2026-03-01", to: null, totalAccounts: 3, activeAccounts: 2, excludedAccounts: 1, activeGoals: 4,
@@ -79,12 +85,17 @@ beforeEach(() => {
   requests = [];
   historyItems = [transaction];
   accounts = [];
+  newsResponse = () => json([{
+    source: "Federal Reserve", title: "Rates statement", url: "https://www.federalreserve.gov/a.htm",
+    publishedAt: "2026-03-02T12:00:00Z",
+  }]);
   dashboardResponse = () => json(dashboard);
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const url = new URL(input, "http://localhost");
     requests.push(url);
     if (url.pathname === "/api/v1/dashboard") return dashboardResponse();
     if (url.pathname === "/api/v1/accounts") return json(accounts);
+    if (url.pathname === "/api/v1/news/headlines") return newsResponse();
     if (url.pathname === "/api/v1/transactions") {
       return json({ items: historyItems, page: 0, size: 6, totalItems: historyItems.length });
     }
@@ -126,6 +137,29 @@ describe("overview page", () => {
     expect(goals.getByText("GHS 80.00 of GHS 200.00")).toBeTruthy();
   });
 
+  it("works out what the money could do from the records alone", async () => {
+    show();
+    const list = within(await screen.findByRole("list", { name: "What your money could do" }));
+    expect(list.getByText("You kept GHS 399.50")).toBeTruthy();
+    expect(list.getByText(/covers the GHS 120.00 Laptop still needs/)).toBeTruthy();
+    expect(list.getByText("10% less on Food would have left you GHS 7.55")).toBeTruthy();
+    expect(list.getByText(/6% of the GHS 120.00 Laptop still needs/)).toBeTruthy();
+    expect(screen.getByText(/Not financial advice/)).toBeTruthy();
+  });
+
+  it("links each headline to its publisher, and does without news when it fails", async () => {
+    show();
+    const link = await screen.findByRole("link", { name: /Federal Reserve · 2 Mar 2026.*Rates statement/ });
+    expect(link.getAttribute("href")).toBe("https://www.federalreserve.gov/a.htm");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    cleanup();
+
+    newsResponse = () => json({}, 500);
+    show();
+    expect(await screen.findByText("News is not available right now.")).toBeTruthy();
+    expect(screen.getByText("Total balance")).toBeTruthy();
+  });
+
   it("reads the chart by mouse, keyboard and table", async () => {
     show();
     const chart = await screen.findByRole("group", { name: /Income and expenses over time/ });
@@ -135,7 +169,7 @@ describe("overview page", () => {
     expect(within(chart).getByRole("status").textContent).toContain("Expenses GHS 100.50");
     fireEvent.mouseLeave(chart);
     expect(within(chart).queryByRole("status")).toBeNull();
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(3);
+    expect(within(within(screen.getByRole("region", { name: "Income and expenses" })).getByRole("table")).getAllByRole("row")).toHaveLength(3);
   });
 
   it("lists recent activity from tracked accounts and links to the full history", async () => {
@@ -152,28 +186,34 @@ describe("overview page", () => {
     expect(onOpenSavings).toHaveBeenCalledOnce();
   });
 
-  it("reloads everything for a preset and for custom dates", async () => {
+  it("shows how the balance moved as candles", async () => {
+    show();
+    const panel = within(await screen.findByRole("region", { name: "How your money is moving" }));
+    expect(panel.getByText("Up GHS 399.50").parentElement?.textContent).toBe("Up GHS 399.50 (40.0%)");
+    const chart = panel.getByRole("group", { name: /Total balance over time/ });
+    expect([...chart.querySelectorAll(".candle-body")].map((body) => body.className))
+      .toEqual(["candle-body candle-up", "candle-body candle-down", "candle-body candle-flat"]);
+    fireEvent.keyDown(chart, { key: "ArrowRight" });
+    fireEvent.keyDown(chart, { key: "ArrowRight" });
+    expect(within(chart).getByRole("status").textContent).toBe(
+      "2 Mar 2026Started GHS 1,500.00Highest GHS 1,500.00Lowest GHS 1,300.25Ended GHS 1,399.50",
+    );
+    expect(within(panel.getByRole("table")).getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("reloads everything for the period chosen on the chart", async () => {
     show();
     await screen.findByText("Total balance");
+    expect(screen.queryByText("Last 30 days")).toBeNull();
     expect(sent("/api/v1/dashboard")[0].search).toBe(`?from=${localDate(-29)}`);
+    expect(screen.getByRole("button", { name: "1 month" }).getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "last7" } });
+    fireEvent.click(screen.getByRole("button", { name: "1 week" }));
     await waitFor(() => expect(sent("/api/v1/dashboard")).toHaveLength(2));
     expect(sent("/api/v1/dashboard")[1].search).toBe(`?from=${localDate(-6)}`);
     expect(sent("/api/v1/transactions")[1].searchParams.get("from")).toBe(localDate(-6));
-
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "custom" } });
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-02-10" } });
-    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-02-01" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(screen.getByRole("alert").textContent).toBe("The start date must not be after the end date.");
-    expect(sent("/api/v1/dashboard")).toHaveLength(2);
-
-    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-02-20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(sent("/api/v1/dashboard")).toHaveLength(3));
-    expect(sent("/api/v1/dashboard")[2].search).toBe("?from=2026-02-10&to=2026-02-20");
-    expect(sent("/api/v1/transactions")[2].searchParams.get("to")).toBe("2026-02-20");
+    fireEvent.click(screen.getByRole("button", { name: "1 year" }));
+    await waitFor(() => expect(sent("/api/v1/dashboard")[2].search).toBe(`?from=${localDate(-364)}`));
   });
 
   it("keeps currencies apart and lets the user switch", async () => {
@@ -181,11 +221,12 @@ describe("overview page", () => {
     show();
     fireEvent.change(await screen.findByLabelText("Currency"), { target: { value: "USD" } });
 
-    expect(stat("Total balance")).toBe("Total balance—No USD accounts tracked by then");
+    expect(stat("Total balance")).toBe("Total balance—No USD accounts tracked");
     expect(screen.getByText("No income or expenses in this period.")).toBeTruthy();
     expect(screen.getByText("No expenses in this period.")).toBeTruthy();
     expect(screen.getByText("No open USD goals in this period.")).toBeTruthy();
     expect(screen.getByText(/never added to another/)).toBeTruthy();
+    expect(screen.getByText("Your chart starts when you track a USD account.")).toBeTruthy();
   });
 
   it("shows cards for up to three tracked accounts in the chosen currency", async () => {
@@ -200,13 +241,8 @@ describe("overview page", () => {
     const panel = within(await screen.findByRole("region", { name: "Your accounts" }));
     expect(panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent))
       .toEqual(["Card one", "Card two", "Card three"]);
-    expect(panel.queryByText(/today’s balances/)).toBeNull();
     fireEvent.click(panel.getByRole("button", { name: "Details of Card two" }));
     expect(onOpenAccount).toHaveBeenCalledWith("a2");
-
-    dashboardResponse = () => json({ ...dashboard, to: "2026-03-31" });
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "previousMonth" } });
-    expect(await panel.findByText(/today’s balances, not the period above/)).toBeTruthy();
   });
 
   it("puts the balance and quick actions first on a phone, with every figure kept", async () => {
@@ -223,8 +259,8 @@ describe("overview page", () => {
     expect(stat("Active accounts")).toContain("2");
     expect(stat("Active goals")).toContain("4");
     expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")).slice(1)).toEqual([
-      "Your accounts", "Recent activity", "2 Mar 2026", "Spending by category", "Balance by account", "Savings goals",
-      "Income and expenses",
+      "How your money is moving", "What your money could do", "Your accounts", "Spending by category", "Balance by account", "Savings goals",
+      "Recent activity", "2 Mar 2026", "Financial news", "Income and expenses",
     ]);
 
     const actions = within(screen.getByRole("group", { name: "Quick actions" }));
@@ -260,7 +296,7 @@ describe("overview page", () => {
     show();
     await screen.findByText("Total balance");
     dashboardResponse = () => json({ detail: "Service unavailable." }, 503);
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "today" } });
+    fireEvent.click(screen.getByRole("button", { name: "1 week" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Service unavailable.");
     expect(screen.queryByText("Total balance")).toBeNull();
     dashboardResponse = () => json(dashboard);
@@ -269,26 +305,17 @@ describe("overview page", () => {
   });
 });
 
-describe("periods", () => {
-  it.each([
-    [new Date(2026, 2, 31, 23, 30), "2026-03-01", "2026-02-01", "2026-02-28"],
-    [new Date(2024, 2, 1, 0, 30), "2024-03-01", "2024-02-01", "2024-02-29"],
-    [new Date(2026, 0, 15), "2026-01-01", "2025-12-01", "2025-12-31"],
-  ])("finds month boundaries on %s", (now, thisMonth, previousFrom, previousTo) => {
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
-    expect(rangeFor("thisMonth")).toEqual({ from: thisMonth });
-    expect(rangeFor("previousMonth")).toEqual({ from: previousFrom, to: previousTo });
-    expect(rangeFor("today")).toEqual({ from: localDate() });
-  });
-
-  it("checks custom dates", () => {
-    expect(customRange("", "2026-01-01")).toBe("Choose a start date and an end date.");
-    expect(customRange("2026-01-01", localDate(1))).toBe("Choose dates that are not in the future.");
-    expect(customRange("2026-01-01", localDate())).toEqual({ from: "2026-01-01" });
-  });
-
+describe("chart axes", () => {
   it("rounds the chart axis up to a clean number", () => {
     expect([0, 0.00000003, 7, 100, 101, 2400].map(axisMaximum)).toEqual([1, 5e-8, 10, 100, 200, 2500]);
+  });
+
+  it("frames the candles closely, without going below zero for nothing", () => {
+    expect(axisRange(1000, 1500)).toEqual([800, 1600]);
+    expect(axisRange(0, 90)).toEqual([0, 100]);
+    expect(axisRange(-40, 60)[0]).toBeLessThan(-40);
+    const [from, to] = axisRange(500, 500);
+    expect(from).toBeLessThan(500);
+    expect(to).toBeGreaterThan(500);
   });
 });

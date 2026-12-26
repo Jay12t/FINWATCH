@@ -79,6 +79,7 @@ public class DashboardController {
             String saved,
             FlowSeries.Step step,
             List<PointResponse> series,
+            List<CandleResponse> candles,
             List<SpendingResponse> spending,
             List<AccountResponse> accounts) {
         private static CurrencyResponse from(CurrencySummary summary) {
@@ -89,6 +90,11 @@ public class DashboardController {
                     summary.series().points().stream()
                             .map(point -> new PointResponse(
                                     point.from(), point.to(), plain(point.income()), plain(point.expenses())))
+                            .toList(),
+                    summary.candles().stream()
+                            .map(candle -> new CandleResponse(
+                                    candle.step().from(), candle.step().to(), plain(candle.open()),
+                                    plain(candle.high()), plain(candle.low()), plain(candle.close())))
                             .toList(),
                     summary.spending().stream()
                             .map(item -> new SpendingResponse(
@@ -104,6 +110,11 @@ public class DashboardController {
     }
 
     public record PointResponse(LocalDate from, LocalDate to, String income, String expenses) {
+    }
+
+    /** The total balance when the step began and ended, and the most and least it reached between. */
+    public record CandleResponse(
+            LocalDate from, LocalDate to, String open, String high, String low, String close) {
     }
 
     public record SpendingResponse(UUID categoryId, String categoryName, String amount, String percent) {

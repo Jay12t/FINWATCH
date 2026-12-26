@@ -186,6 +186,15 @@ class CountryIntegrationTest {
     }
 
     @Test
+    void eachCountryOffersItsOwnInstitutions() throws Exception {
+        assertThat(services("GH").path("institutions").toString())
+                .contains("{\"kind\":\"BANK\",\"name\":\"GCB Bank\"}", "{\"kind\":\"MOBILE_MONEY\",\"name\":\"MTN MoMo\"}")
+                .doesNotContain("KCB Bank Kenya");
+        assertThat(services("KE").path("institutions").toString()).contains("KCB Bank Kenya").doesNotContain("GCB Bank");
+        assertThat(services("AQ").path("institutions")).isEmpty();
+    }
+
+    @Test
     void aProviderCountsOnlyWhenEnabledBothOverallAndForTheCountry() throws Exception {
         jdbcTemplate.update("INSERT INTO integration_providers (code, name, kind) "
                 + "VALUES ('test-only', 'Test only', 'FINANCIAL_DATA')");

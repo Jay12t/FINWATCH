@@ -15,12 +15,19 @@ public record Country(String code, String alpha3Code, String name, String dialli
     public record Provider(String code, String name, ProviderKind kind) {
     }
 
+    public enum InstitutionKind { BANK, MOBILE_MONEY }
+
+    /** A name to choose when adding an account by hand. FINWATCH is not connected to it. */
+    public record Institution(InstitutionKind kind, String name) {
+    }
+
     /** What FINWATCH can offer in a country today, using only enabled configuration. */
     public record Services(
             Country country,
             String complianceReviewStatus,
             List<IdentityDocument> identityDocuments,
-            List<Provider> providers) {
+            List<Provider> providers,
+            List<Institution> institutions) {
 
         public Availability availability(ProviderKind kind) {
             return providers.stream().anyMatch(provider -> provider.kind() == kind)

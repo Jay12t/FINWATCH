@@ -16,6 +16,8 @@ const publicAuthPaths = new Set([
   "/api/v1/auth/csrf",
   "/api/v1/auth/register",
   "/api/v1/auth/login",
+  "/api/v1/auth/passkeys/sign-in/options",
+  "/api/v1/auth/passkeys/sign-in",
   "/api/v1/auth/verify-email",
   "/api/v1/auth/verification-resend",
   "/api/v1/auth/password-recovery",

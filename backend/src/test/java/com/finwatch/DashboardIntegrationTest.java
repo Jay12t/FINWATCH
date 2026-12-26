@@ -151,6 +151,35 @@ class DashboardIntegrationTest {
     }
 
     @Test
+    void candlesFollowTheTotalBalance() throws Exception {
+        String account = createAccount(owner, "GHS", "1000", "ASSET");
+        String savings = createAccount(owner, "GHS", "0", "ASSET");
+        record(account, "INCOME", "200", TODAY.minusDays(3), null);
+        record(account, "EXPENSE", "50", TODAY.minusDays(1), null);
+        record(account, "INCOME", "20", TODAY.minusDays(1), null);
+        json(send(owner, post("/api/v1/transfers").header("Idempotency-Key", key()),
+                "{\"sourceAccountId\":\"" + account + "\",\"destinationAccountId\":\"" + savings
+                        + "\",\"amount\":300,\"currency\":\"GHS\",\"occurredOn\":\"" + TODAY + "\"}"), 201);
+
+        // The opening balance is what the person held before the first record, so it is not a rise.
+        JsonNode ghs = only(dashboard(owner, TODAY.minusDays(6), null));
+        assertThat(candles(ghs)).containsExactly(
+                "1000 1200 1000 1200", "1200 1200 1200 1200", "1200 1200 1150 1170", "1170 1170 1170 1170");
+        assertThat(ghs.path("candles").get(0).path("from").asText()).isEqualTo(TODAY.minusDays(3).toString());
+        assertThat(candles(only(dashboard(owner, TODAY.minusDays(1), null))))
+                .containsExactly("1200 1200 1150 1170", "1170 1170 1170 1170");
+        assertThat(candles(only(dashboard(owner, TODAY.minusDays(6), TODAY.minusDays(1))))).isEmpty();
+    }
+
+    private static List<String> candles(JsonNode summary) {
+        List<String> candles = new java.util.ArrayList<>();
+        summary.path("candles").forEach(candle -> candles.add(String.join(" ",
+                candle.path("open").asText(), candle.path("high").asText(),
+                candle.path("low").asText(), candle.path("close").asText())));
+        return candles;
+    }
+
+    @Test
     void savingsTransfersAreNeitherIncomeNorExpenses() throws Exception {
         String account = createAccount(owner, "GHS", "500", "ASSET");
         String goal = createGoal(account, "200");

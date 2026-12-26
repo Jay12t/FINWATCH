@@ -50,7 +50,7 @@ system account such as `INCOME`.
 | `countries` | 249 ISO 3166-1 countries and their currency |
 | `country_identity_documents` | Document types. All disabled |
 | `integration_providers`, `country_integration_providers` | Providers FINWATCH has an adapter for. Both empty |
-| `identity_audit_events` | Country choices and changes |
+| `identity_audit_events` | Country choices and changes, sign-ins, wrong passwords, and password and passkey changes |
 | `investment_holdings` | One investment a person tracks: kind, symbol, quantity, amount paid and currency |
 | `country_institutions` | Banks and mobile money services by country, and how far FINWATCH is with each |
 | `provider_connections` | One person's link to one provider: consent, status, last update and last problem |

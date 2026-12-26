@@ -5,6 +5,7 @@ import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { CountrySelect } from "./CountrySelect";
 import { DeleteAccountDialog } from "./DeleteAccountDialog";
 import { PasskeySettings } from "./PasskeySettings";
+import { SignInHistory } from "./SignInHistory";
 import { ThemeOptions, type ThemePreference } from "./ThemeControl";
 
 interface SettingsPageProps {
@@ -22,6 +23,8 @@ export function SettingsPage({
   const [deleting, setDeleting] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
+  // Raised when a password or passkey changes, because the history then has a new line.
+  const [securityChanges, setSecurityChanges] = useState(0);
 
   return (
     <div className="settings-layout">
@@ -69,7 +72,14 @@ export function SettingsPage({
           id="passkeys"
           title="Passkeys"
         >
-          <PasskeySettings />
+          <PasskeySettings onChanged={() => setSecurityChanges((count) => count + 1)} />
+        </SettingsRow>
+        <SettingsRow
+          description="When your account was opened in the last 90 days, and on what kind of device."
+          id="sign-ins"
+          title="Sign-in history"
+        >
+          <SignInHistory key={securityChanges} />
         </SettingsRow>
         <SettingsRow
           description="An optional question that adds a check when you reset a forgotten password."
@@ -103,6 +113,7 @@ export function SettingsPage({
           onChanged={() => {
             setChangingPassword(false);
             setPasswordChanged(true);
+            setSecurityChanges((count) => count + 1);
           }}
           onClose={() => setChangingPassword(false)}
         />

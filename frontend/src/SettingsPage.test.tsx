@@ -5,6 +5,7 @@ import { App } from "./App";
 let deletions: unknown[];
 let refuseDeletion: boolean;
 let passwordChanges: unknown[];
+let signIns: unknown[] | null;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -14,6 +15,7 @@ beforeEach(() => {
   deletions = [];
   refuseDeletion = false;
   passwordChanges = [];
+  signIns = [];
   window.localStorage.clear();
   window.history.replaceState(null, "", "/settings");
   Object.defineProperty(window, "matchMedia", {
@@ -30,6 +32,7 @@ beforeEach(() => {
     }
     if (path === "/api/v1/auth/csrf") return json({ headerName: "X-XSRF-TOKEN", token: "csrf" });
     if (path === "/api/v1/countries" || path === "/api/v1/auth/passkeys") return json([]);
+    if (path === "/api/v1/auth/sign-ins") return signIns ? json(signIns) : json({}, 500);
     if (path === "/api/v1/auth/password-change") {
       const change = JSON.parse(String(init?.body));
       passwordChanges.push(change);
@@ -101,6 +104,63 @@ describe("settings", () => {
     expect(passwordChanges.at(-1)).toEqual({
       currentPassword: "old-long-password", newPassword: "new-long-password",
     });
+  });
+
+  it("shows who opened the account, with wrong passwords standing out", async () => {
+    const entry = (action: string, at: string, more = {}) =>
+      ({ action, at, device: "Chrome on Windows", count: 1, current: false, ...more });
+    signIns = [
+      entry("SIGNED_IN", "2026-12-26T14:43:00Z", { current: true }),
+      entry("SIGN_IN_FAILED", "2026-12-25T09:00:00Z", { device: "Firefox on Linux", count: 7 }),
+      entry("SIGNED_IN_WITH_PASSKEY", "2026-12-24T09:00:00Z", { device: "Safari on iPhone" }),
+      entry("PASSKEY_ADDED", "2026-12-23T09:00:00Z", { device: null }),
+      entry("PASSWORD_CHANGED", "2026-12-22T09:00:00Z"),
+      entry("PASSWORD_RESET", "2026-12-21T09:00:00Z"),
+    ];
+    render(<App />);
+    const history = within(await screen.findByRole("region", { name: "Sign-in history" }));
+    const list = await history.findByRole("list", { name: "Your sign-ins" });
+    let rows = within(list).getAllByRole("listitem");
+
+    expect(rows).toHaveLength(5);
+    expect(rows[0].textContent).toContain("Chrome on Windows · 26 Dec 2026");
+    expect(rows[0].textContent).toContain("This device");
+    expect(rows[1].textContent).toContain("Wrong password, 7 times");
+    expect(rows[1].textContent).not.toContain("This device");
+    expect(rows[2].textContent).toContain("Signed in with a passkey");
+    expect(rows[3].textContent).not.toContain("null");
+
+    fireEvent.click(history.getByRole("button", { name: "Show all 6" }));
+    rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(6);
+    expect(rows[5].textContent).toContain("Password reset by email");
+    expect(history.queryByRole("button")).toBeNull();
+  });
+
+  it("adds the change to the history after a new password", async () => {
+    render(<App />);
+    const history = within(await screen.findByRole("region", { name: "Sign-in history" }));
+    expect(await history.findByText(/Nothing yet/)).toBeTruthy();
+    signIns = [{
+      action: "PASSWORD_CHANGED", at: "2026-12-26T14:43:00Z", device: "Safari on Mac", count: 1, current: false,
+    }];
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Current password"), { target: { value: "old-long-password" } });
+    fireEvent.change(dialog.getByLabelText("New password"), { target: { value: "new-long-password" } });
+    fireEvent.change(dialog.getByLabelText("Repeat the new password"), { target: { value: "new-long-password" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Change password" }));
+
+    expect(await history.findByText("Password changed")).toBeTruthy();
+  });
+
+  it("says so when the history cannot be loaded, and keeps the other settings", async () => {
+    signIns = null;
+    render(<App />);
+    const history = within(await screen.findByRole("region", { name: "Sign-in history" }));
+
+    expect((await history.findByRole("alert")).textContent).toContain("could not be loaded");
+    expect(screen.getByRole("button", { name: "Change password" })).toBeTruthy();
   });
 
   it("asks why, confirms, deletes and returns to sign in", async () => {

@@ -158,6 +158,7 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
             "your password and the answer to your security question, both scrambled so that we cannot read them",
             "if you add a passkey, its name and public key; your face, fingerprint and device PIN never leave your device",
             "when you accepted these policies, and which version",
+            "when your account is opened or a wrong password is tried, when your password or passkeys change, and the kind of device used, such as Chrome on Windows",
           ],
           "About your money, only what you enter:",
           [
@@ -230,6 +231,7 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
         title: "How long we keep it",
         body: [
           "We keep your information while you have an account. When you delete the account, your profile, accounts, transactions, categories and goals are erased from the live system. Backup copies made earlier may keep them until those backups are removed.",
+          "Sign-ins and wrong passwords are kept for 90 days, and older ones are erased the next time you sign in. Changes to your password and passkeys are kept until you delete your account.",
           "An account you remove from your list is hidden, not erased. Its records stay until you delete your FINWATCH account.",
           "If you answer the question about why you are leaving, we keep the answer without your name or anything linking it to you.",
         ],

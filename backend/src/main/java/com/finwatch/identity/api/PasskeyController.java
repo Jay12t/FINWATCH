@@ -6,6 +6,7 @@ import com.finwatch.identity.application.AttemptLimiter;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import com.finwatch.identity.application.IdentityService;
 import com.finwatch.identity.application.PasskeyService;
+import com.finwatch.identity.application.SignInHistory;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.infrastructure.JdbcPasskeyRepository.Passkey;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,18 +39,21 @@ public class PasskeyController {
     private final AttemptLimiter limiter;
     private final PasskeyChallenges challenges;
     private final SessionOpener sessions;
+    private final SignInHistory history;
 
     PasskeyController(
             PasskeyService passkeys,
             IdentityService identities,
             AttemptLimiter limiter,
             PasskeyChallenges challenges,
-            SessionOpener sessions) {
+            SessionOpener sessions,
+            SignInHistory history) {
         this.passkeys = passkeys;
         this.identities = identities;
         this.limiter = limiter;
         this.challenges = challenges;
         this.sessions = sessions;
+        this.history = history;
     }
 
     @GetMapping
@@ -111,6 +115,7 @@ public class PasskeyController {
                 .take(servletRequest, PublicKeyCredentialRequestOptions.class)
                 .orElseThrow(PasskeyService::signInRefused);
         FinwatchUserPrincipal principal = passkeys.signIn(options, request.credential());
+        history.signedIn(principal.userId(), SignInHistory.Action.SIGNED_IN_WITH_PASSKEY);
         sessions.open(principal, servletRequest, servletResponse);
         limiter.passkeyAccepted(servletRequest.getRemoteAddr());
         return CurrentUserResponse.from(

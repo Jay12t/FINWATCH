@@ -3,6 +3,7 @@ package com.finwatch.identity.api;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import com.finwatch.identity.application.AttemptLimiter;
 import com.finwatch.identity.application.IdentityService;
+import com.finwatch.identity.application.SignInHistory;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +16,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -37,6 +39,7 @@ public class IdentityController {
     private final AttemptLimiter limiter;
     private final AuthenticationManager authenticationManager;
     private final SessionOpener sessions;
+    private final SignInHistory history;
     private final String termsVersion;
     private final String privacyVersion;
 
@@ -45,12 +48,14 @@ public class IdentityController {
             AttemptLimiter limiter,
             AuthenticationManager authenticationManager,
             SessionOpener sessions,
+            SignInHistory history,
             @Value("${finwatch.legal.terms-version}") String termsVersion,
             @Value("${finwatch.legal.privacy-version}") String privacyVersion) {
         this.identityService = identityService;
         this.limiter = limiter;
         this.authenticationManager = authenticationManager;
         this.sessions = sessions;
+        this.history = history;
         this.termsVersion = termsVersion;
         this.privacyVersion = privacyVersion;
     }
@@ -95,22 +100,25 @@ public class IdentityController {
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse) {
         limiter.beforeSignIn(request.email(), servletRequest.getRemoteAddr());
-        FinwatchUserPrincipal principal;
+        Authentication authentication;
         try {
-            principal = signIn(request.email(), request.password(), servletRequest, servletResponse);
+            authentication = authenticate(request.email(), request.password());
         } catch (AuthenticationException exception) {
+            if (exception instanceof BadCredentialsException) {
+                history.signInFailed(request.email());
+            }
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
+        FinwatchUserPrincipal principal = (FinwatchUserPrincipal) authentication.getPrincipal();
+        history.signedIn(principal.userId(), SignInHistory.Action.SIGNED_IN);
+        sessions.open(authentication, servletRequest, servletResponse);
         limiter.signedIn(request.email(), servletRequest.getRemoteAddr());
         return currentUser(principal);
     }
 
-    private FinwatchUserPrincipal signIn(
-            String email, String password, HttpServletRequest servletRequest, HttpServletResponse servletResponse) {
-        Authentication authentication = authenticationManager.authenticate(
+    private Authentication authenticate(String email, String password) {
+        return authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(email.trim().toLowerCase(Locale.ROOT), password));
-        sessions.open(authentication, servletRequest, servletResponse);
-        return (FinwatchUserPrincipal) authentication.getPrincipal();
     }
 
     /** Wrong passwords count towards the sign-in limits, so an open session cannot be used to guess. */
@@ -129,7 +137,7 @@ public class IdentityController {
         identityService.changePassword(principal.userId(), request.currentPassword(), request.newPassword());
         limiter.signedIn(principal.email(), servletRequest.getRemoteAddr());
         // This session was opened with the old password, so it has to be opened again.
-        signIn(principal.email(), request.newPassword(), servletRequest, servletResponse);
+        sessions.open(authenticate(principal.email(), request.newPassword()), servletRequest, servletResponse);
     }
 
     @GetMapping("/me")

@@ -35,6 +35,19 @@ the account exists.
 Registering an email that already exists gives the same answer as a new one, and recovery does not
 say whether an address is known.
 
+## Sign-in history
+
+Settings shows a person their sign-ins, wrong passwords, and password and passkey changes from the last 90 days.
+
+- Entries are in `identity_audit_events`. Each has the time and a short device name, such as "Chrome on Windows".
+  The internet address, the location and the browser's full description are not kept.
+- A browser can claim to be another one, so the device name is a hint, not proof.
+- A sign-in is recorded just before its session opens. If it cannot be recorded, nobody gets in.
+- Wrong passwords are recorded only for active accounts, and the answer to the visitor is the same either way.
+  They are added up by day and device, so a guesser cannot push real sign-ins off the list.
+- Not recorded: attempts stopped by the limits, refused passkeys, and wrong passwords typed inside Settings.
+- Sign-ins older than 90 days are erased at the next sign-in. Deleting the account erases everything.
+
 ## Passkeys
 
 A passkey is a second way to sign in. The password keeps working.
@@ -117,7 +130,7 @@ has the full review and the order of work.
    daily backups, but the backups stay on the same server unless someone copies them.
 3. Spring Boot, Vite and Vitest are behind their latest fixes.
 4. The terms and privacy pages are drafts without a legal review.
-5. Sign-ins and password changes are not written to an audit log. Adding and removing passkeys is.
+5. People can see past sign-ins, but not a list of open sessions, and get no email about a new device.
 6. No independent security test has been done.
 7. Any signed-in member of a workspace has the same access. Roles are stored, but only personal
    workspaces with one owner can be created today.

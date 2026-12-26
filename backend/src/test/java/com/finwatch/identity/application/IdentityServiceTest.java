@@ -41,7 +41,8 @@ class IdentityServiceTest {
         ObjectProvider<EmailDelivery> emailProvider = mock(ObjectProvider.class);
         when(emailProvider.getIfAvailable()).thenReturn(emailDelivery);
         service = new IdentityService(
-                repository, mock(com.finwatch.identity.infrastructure.JdbcPasskeyRepository.class), new BCryptPasswordEncoder(4), emailProvider, countries);
+                repository, mock(com.finwatch.identity.infrastructure.JdbcPasskeyRepository.class), new BCryptPasswordEncoder(4), emailProvider, countries,
+                mock(SignInHistory.class));
     }
 
     @Test

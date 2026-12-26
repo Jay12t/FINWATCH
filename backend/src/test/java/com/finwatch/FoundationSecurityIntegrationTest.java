@@ -75,6 +75,9 @@ class FoundationSecurityIntegrationTest {
     private com.finwatch.identity.infrastructure.JdbcPasskeyRepository passkeyRepository;
 
     @MockBean
+    private com.finwatch.identity.infrastructure.JdbcSignInRepository signInRepository;
+
+    @MockBean
     private com.finwatch.consent.application.ConsentRepository consentRepository;
 
     @MockBean

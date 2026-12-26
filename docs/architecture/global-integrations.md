@@ -24,7 +24,7 @@ one, and an adapter written from its own documentation. See [Ghana's institution
 | `country_identity_documents` | Document types per country. All disabled, all flagged for legal review |
 | `integration_providers` | Known providers and their kind. Empty |
 | `country_integration_providers` | Which provider serves which country. Empty |
-| `identity_audit_events` | Country choices and changes; verification events later |
+| `identity_audit_events` | Country choices and changes, and sign-ins; verification events later |
 
 - `users.country_code` (from V6) is reused and now references `countries`. V8 changes no user row.
 - Registration requires a country, checked on the server. A saved country can be changed, not cleared.

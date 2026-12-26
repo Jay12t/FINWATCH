@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AccountsPage } from "./components/AccountsPage";
 
-afterEach(() => {
+/** A closed form leaves its place in the browser history a moment later. */
+function formHistoryCleared() {
+  return waitFor(() => expect(window.history.state?.finwatchForm).toBeUndefined());
+}
+
+afterEach(async () => {
   cleanup();
+  await formHistoryCleared();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -37,6 +43,68 @@ function csrfResponse() {
 }
 
 describe("financial account interactions", () => {
+  it("closes the account form with the browser's Back and stays on Accounts", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response("[]", { status: 200 })));
+    render(<AccountsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const address = window.location.href;
+
+    window.history.back();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.href).toBe(address);
+  });
+
+  it("starts at zero when the balance is left empty", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => (
+      String(input).includes("csrf")
+        ? new Response('{"headerName":"X-XSRF-TOKEN","token":"csrf"}', { status: 200 })
+        : init?.method === "POST"
+          ? new Response(accountJson({ balance: "0" }), { status: 201 })
+          : new Response("[]", { status: 200 })
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AccountsPage defaultCurrency="GHS" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Account name"), { target: { value: "Wallet" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Add account" }));
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (
+      String(init?.body).includes('"currentBalance":0,')
+    ))).toBe(true));
+  });
+
+  it("offers the banks and mobile money of the person's country", async () => {
+    const institutions = [{ kind: "BANK", name: "GCB Bank" }, { kind: "MOBILE_MONEY", name: "MTN MoMo" }];
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (input: RequestInfo | URL) => new Response(
+      String(input).endsWith("/countries/GH") ? JSON.stringify({ institutions })
+        : String(input).endsWith("/countries/US") ? '{"institutions":[{"kind":"BANK","name":"Chase"}]}' : "[]",
+      { status: 200 },
+    )));
+    const options = (label: string) => within(within(screen.getByRole("dialog")).getByLabelText(label))
+      .getAllByRole("option").map((option) => option.textContent);
+    render(<AccountsPage countryCode="GH" defaultCurrency="GHS" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    await screen.findByLabelText("Bank (optional)");
+    expect(options("Bank (optional)")).toEqual(["Choose from the list", "GCB Bank", "Not listed, I’ll type it"]);
+    fireEvent.change(screen.getByLabelText("Account type"), { target: { value: "MOBILE_MONEY" } });
+    expect(options("Mobile money service (optional)")).toContain("MTN MoMo");
+    fireEvent.change(screen.getByLabelText("Mobile money service (optional)"), { target: { value: "typed" } });
+    fireEvent.change(screen.getByLabelText("Its name"), { target: { value: "Another" } });
+    expect((screen.getByLabelText("Its name") as HTMLInputElement).value).toBe("Another");
+    cleanup();
+    await formHistoryCleared();
+
+    render(<AccountsPage countryCode="US" defaultCurrency="USD" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    await screen.findByLabelText("Bank (optional)");
+    expect(options("Bank (optional)")).toContain("Chase");
+    expect(options("Account type")).not.toContain("Mobile money");
+    expect((screen.getByLabelText("Currency code") as HTMLInputElement).value).toBe("USD");
+  });
+
   it("creates an account with an exact manually entered balance", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response("[]", { status: 200 }))
@@ -51,7 +119,7 @@ describe("financial account interactions", () => {
     fireEvent.change(within(dialog).getByLabelText("Account name"), { target: { value: "Primary bank" } });
     fireEvent.change(within(dialog).getByLabelText("Bank or provider (optional)"), { target: { value: "Example Bank" } });
     fireEvent.change(within(dialog).getByLabelText("Currency code"), { target: { value: "ghs" } });
-    fireEvent.change(within(dialog).getByLabelText("Current balance"), { target: { value: "1234567890123456.12345678" } });
+    fireEvent.change(within(dialog).getByLabelText("Starting balance (optional)"), { target: { value: "1234567890123456.12345678" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add account" }));
 
     expect(await screen.findByText("Account added.")).toBeTruthy();

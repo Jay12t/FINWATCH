@@ -20,6 +20,8 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+
+server:
   servlet:
     session:
       cookie:
@@ -30,9 +32,19 @@ spring:
 finwatch:
   frontend-origins: ${FRONTEND_ORIGINS:${FRONTEND_ORIGIN:http://localhost:5173},http://127.0.0.1:5173}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  passkeys:
+    # The domain name passkeys belong to. Empty takes it from frontend-url. Changing it makes existing passkeys useless.
+    domain: ${FINWATCH_PASSKEY_DOMAIN:}
   legal:
     terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-25}
-    privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-25}
+    privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-26}
+  news:
+    federal-reserve-feed: ${FINWATCH_NEWS_FEDERAL_RESERVE_FEED:https://www.federalreserve.gov/feeds/press_monetary.xml}
+    ecb-feed: ${FINWATCH_NEWS_ECB_FEED:https://www.ecb.europa.eu/rss/press.html}
+  market:
+    coins-feed: ${FINWATCH_MARKET_COINS_FEED:https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=250}
+    coin-rates-feed: ${FINWATCH_MARKET_COIN_RATES_FEED:https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,ghs,ngn,kes,zar,xof,eur,gbp,cad,aud,inr,jpy,cny,aed,chf}
+    ghana-shares-feed: ${FINWATCH_MARKET_GHANA_SHARES_FEED:https://dev.kwayisi.org/apis/gse/live}
   email:
     smtp:
       enabled: ${FINWATCH_EMAIL_SMTP_ENABLED:false}

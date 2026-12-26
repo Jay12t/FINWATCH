@@ -2,6 +2,7 @@ package com.finwatch.identity.application;
 
 import com.finwatch.country.application.CountryService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository;
+import com.finwatch.identity.infrastructure.JdbcPasskeyRepository;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.TokenRecord;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.UserRecord;
@@ -46,16 +47,19 @@ public class IdentityService {
             "first_pet", "What was the name of your first pet?",
             "childhood_city", "In what city did you spend most of your childhood?");
     private final JdbcIdentityRepository repository;
+    private final JdbcPasskeyRepository passkeys;
     private final PasswordEncoder passwordEncoder;
     private final ObjectProvider<EmailDelivery> emailDelivery;
     private final CountryService countries;
 
     public IdentityService(
             JdbcIdentityRepository repository,
+            JdbcPasskeyRepository passkeys,
             PasswordEncoder passwordEncoder,
             ObjectProvider<EmailDelivery> emailDelivery,
             CountryService countries) {
         this.repository = repository;
+        this.passkeys = passkeys;
         this.passwordEncoder = passwordEncoder;
         this.emailDelivery = emailDelivery;
         this.countries = countries;
@@ -223,6 +227,25 @@ public class IdentityService {
             throw invalidToken();
         }
         repository.updatePassword(record.userId(), passwordEncoder.encode(newPassword));
+        // Someone may be recovering from a break-in, so no other way in survives.
+        passkeys.removeAll(record.userId());
+    }
+
+    /** Ends every other session, because it raises the person's credential version. */
+    @Transactional
+    public void changePassword(UUID userId, String currentPassword, String newPassword) {
+        validatePassword(newPassword);
+        String currentHash = repository.lockPasswordHash(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "An active user is required."));
+        if (!passwordEncoder.matches(currentPassword, currentHash)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Your current password is not correct.");
+        }
+        if (passwordEncoder.matches(newPassword, currentHash)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Choose a password that is different from the current one.");
+        }
+        repository.updatePassword(userId, passwordEncoder.encode(newPassword));
     }
 
     @Transactional

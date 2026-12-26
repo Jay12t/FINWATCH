@@ -4,6 +4,7 @@ import { App } from "./App";
 
 let deletions: unknown[];
 let refuseDeletion: boolean;
+let passwordChanges: unknown[];
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -12,6 +13,7 @@ function json(body: unknown, status = 200) {
 beforeEach(() => {
   deletions = [];
   refuseDeletion = false;
+  passwordChanges = [];
   window.localStorage.clear();
   window.history.replaceState(null, "", "/settings");
   Object.defineProperty(window, "matchMedia", {
@@ -27,7 +29,14 @@ beforeEach(() => {
       });
     }
     if (path === "/api/v1/auth/csrf") return json({ headerName: "X-XSRF-TOKEN", token: "csrf" });
-    if (path === "/api/v1/countries") return json([]);
+    if (path === "/api/v1/countries" || path === "/api/v1/auth/passkeys") return json([]);
+    if (path === "/api/v1/auth/password-change") {
+      const change = JSON.parse(String(init?.body));
+      passwordChanges.push(change);
+      return change.currentPassword === "wrong"
+        ? json({ detail: "Your current password is not correct." }, 400)
+        : new Response(null, { status: 204 });
+    }
     if (path === "/api/v1/auth/account-deletion") {
       deletions.push(JSON.parse(String(init?.body)));
       return refuseDeletion ? json({ detail: "That password is not correct." }, 400) : new Response(null, { status: 204 });
@@ -62,6 +71,36 @@ describe("settings", () => {
     expect(profile.getByText("Test User")).toBeTruthy();
     expect(profile.getByText("person@example.test")).toBeTruthy();
     expect(screen.queryByText(/later stage/)).toBeNull();
+  });
+
+  it("changes the password only when the entries are valid", async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change password" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Change your password" }));
+    const submit = (current: string, next: string, repeated: string) => {
+      fireEvent.change(dialog.getByLabelText("Current password"), { target: { value: current } });
+      fireEvent.change(dialog.getByLabelText("New password"), { target: { value: next } });
+      fireEvent.change(dialog.getByLabelText("Repeat the new password"), { target: { value: repeated } });
+      fireEvent.click(dialog.getByRole("button", { name: "Change password" }));
+    };
+
+    submit("old-long-password", "short", "short");
+    expect(dialog.getByRole("alert").textContent).toContain("at least 12");
+    submit("old-long-password", "old-long-password", "old-long-password");
+    expect(dialog.getByRole("alert").textContent).toContain("different");
+    submit("old-long-password", "new-long-password", "new-long-passwort");
+    expect(dialog.getByRole("alert").textContent).toContain("do not match");
+    expect(passwordChanges).toEqual([]);
+
+    submit("wrong", "new-long-password", "new-long-password");
+    expect(await dialog.findByText("Your current password is not correct.")).toBeTruthy();
+
+    submit("old-long-password", "new-long-password", "new-long-password");
+    expect(await screen.findByText(/Password changed/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(passwordChanges.at(-1)).toEqual({
+      currentPassword: "old-long-password", newPassword: "new-long-password",
+    });
   });
 
   it("asks why, confirms, deletes and returns to sign in", async () => {

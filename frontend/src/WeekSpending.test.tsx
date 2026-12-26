@@ -26,7 +26,7 @@ beforeEach(() => {
     requests.push(url);
     if (fail) return new Response("", { status: 500 });
     return new Response(JSON.stringify(url.pathname === "/api/v1/dashboard"
-      ? { currencies: [{ currency: "GHS", balance: "0", expenses, series }], goals: [] }
+      ? { currencies: [{ currency: "GHS", balance: "0", expenses, series, candles: [] }], goals: [] }
       : { items: [
         expense("r", "Reversed", "9", { reversedByTransactionId: "x" }), expense("d", "Dollars", "9", { currency: "USD" }),
         expense("1", "Groceries", "205.25"), expense("2", "Rent", "1200.25"), expense("3", "Older", "1"),

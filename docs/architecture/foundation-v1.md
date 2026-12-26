@@ -48,9 +48,9 @@ contracts. Infrastructure implements ports owned by application/domain.
 Controllers do not contain business rules. A module uses another module's
 published application contract rather than reaching into its repositories.
 
-Modules. `identity`, `country`, `account` and `ledger` exist, together with `savings`, `dashboard` and
-`activity`, which were added later. `enterprise`, `consent`, `providers`, `analytics`, `notifications`,
-`advisory` and `audit` are planned and have no code; memberships and ledger audit events currently live
+Modules. `identity`, `country`, `account`, `ledger` and `consent` exist, together with `savings`, `dashboard`
+and `activity`, which were added later. `providers` holds interfaces and no provider. `enterprise`,
+`analytics`, `notifications`, `advisory` and `audit` are planned and have no code; memberships and ledger audit events currently live
 in `identity` and `ledger`:
 
 - `identity`: authenticated principals and identity verification records;
@@ -65,7 +65,8 @@ in `identity` and `ledger`:
 - `ledger`: tenant-scoped ledger accounts, categories, transaction headers,
   journal entries, and append-only ledger audit events. Records income and
   expenses, lists history, and reverses posted transactions.
-- `consent`: purpose- and scope-bound grants, expiry, and revocation.
+- `consent`: purpose- and scope-bound grants, expiry, revocation, and the check
+  that authorizes one provider operation. It does not depend on `providers`.
 - `providers`: provider-neutral ports and future authorized adapters; no live
   or simulated provider integration is included in this foundation.
 - `analytics`: read-only transaction/account projections.
@@ -107,7 +108,7 @@ trees and speculative abstractions.
   ledger account. Tenant/account composite keys constrain ledger references.
 - Identity verification, financial account discovery, and provider
   authorization are separate states and permissions.
-- Provider access, once built, requires valid consent for the specific purpose and scope.
+- Provider access requires valid consent for the specific purpose and scope.
   Revocation and expiry must be checked before data access or synchronization.
 - Secrets are externalized; banking credentials are never stored. Future
   provider tokens require managed storage and least-privilege access.
@@ -133,8 +134,12 @@ tenant ── financial_account
 tenant ── transaction_category ── financial_transaction
 tenant ── ledger_audit_event
 
+tenant_membership ── consent ── consent_scope
+                         ├── consent_event
+                         └── integration_provider
+
 Planned, with no tables yet:
-user / tenant ── consent_record ── provider_connection
+consent ── provider_connection
                                                    └── financial_account (optional)
 ```
 
@@ -242,8 +247,7 @@ service readiness without exposing business data.
   tests cover opening-balance preservation, tenant-scoped constraints, and
   append-only audit/posted-entry behavior. Transaction tests cover posting,
   reversal, idempotent and concurrent submissions, rollback, and tenant isolation.
-- Security tests cover authentication, ownership, and tenant isolation. Role and
-  consent tests will come with those features.
+- Security tests cover authentication, ownership, and tenant isolation, and consent. Role tests will come with that feature.
 - Frontend tests cover shared UI/API behavior and critical flows.
 - Docker-dependent tests are explicitly skipped when Docker is unavailable;
   a skipped test is not a passing integration verification.
@@ -292,8 +296,9 @@ data should be excluded or handled under their own retention policy.
    and for transfers between two asset accounts in one currency. Adjustments remain.
 6. **Consent and provider boundary:** consent lifecycle and provider-neutral
    contracts; live integrations require separate authorization and review.
-   The country registry and mandatory country (V8) are implemented; the rest is
-   designed in `global-integrations.md`.
+   The country registry (V8), the consent lifecycle (V11), the authorization check
+   and the provider interfaces are implemented. No provider is connected; the rest
+   is designed in `global-integrations.md`.
 7. **Product capabilities:** database-backed dashboard, profile/settings,
    analytics, notifications, financial advisory, and enterprise workflows.
 

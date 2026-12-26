@@ -70,19 +70,22 @@ open it, because it is not on the internet yet.
 | Feature | Status | Notes |
 |---|---|---|
 | Registration, email verification, sign-in | Working | Needs an email (SMTP) account; people must be 18 or older |
+| Passkeys (Face ID, Touch ID, Windows Hello) | Working | Needs an `https` address, or `localhost` on this computer |
 | Password recovery and optional security question | Working | Needs SMTP |
 | Country of residence | Working | 249 countries; sets the suggested currency |
 | Accounts | Working | Added by hand: bank, mobile money, cash, savings, investment, cryptocurrency |
 | Income and expenses | Working | Categories, filters, and reversal instead of editing |
 | Transfers between your own accounts | Working | Both accounts must use the same currency |
 | Savings goals | Working | Add, withdraw, pause, complete |
+| Statement import | Working | Reads PDF, Excel and CSV statements in the browser; you check every line before saving |
 | Overview, monthly reports and insights | Working | Built only from your own records; reports download as CSV |
 | Delete account | Working | Erases the person's records from the live database |
 | Phone layouts, light and dark themes | Working | |
 | Terms and privacy pages | Draft | Not reviewed by a lawyer |
-| Investments page | Not built | The page exists and says so |
-| Identity verification | Not built | Design only |
-| Bank and mobile money connections | Not built | Design only |
+| Investments | Working | Crypto and Ghana Stock Exchange shares, entered by hand and valued at the latest free prices |
+| Consent records | API only | No page yet, and refused until a provider is available |
+| Identity verification | Not built | Interfaces only |
+| Bank and mobile money connections | Not built | Interfaces only |
 | Notifications, shared workspaces, advice | Not built | |
 
 ## Technology stack
@@ -108,6 +111,7 @@ Money is recorded in a double-entry ledger whose posted entries cannot be edited
 | [Security architecture](docs/architecture/security-architecture.md) | Sign-in, sessions, data separation and known gaps |
 | [Foundation v1](docs/architecture/foundation-v1.md) | Module boundaries, detailed ledger decisions and milestones |
 | [Global integrations](docs/architecture/global-integrations.md) | The country registry, and the design for work not built yet |
+| [Outside news and prices](docs/architecture/outside-data.md) | Where news and prices come from, and the terms |
 
 ## Prerequisites
 
@@ -216,6 +220,8 @@ running**, and a skipped test proves nothing.
 FINWATCH/
 ├── README.md
 ├── docker-compose.yml        Local MySQL, backend and frontend
+├── docker-compose.online.yml For a public server
+├── docker-compose.demo.yml   A test copy with invented data
 ├── .env.example              Setting names, without secrets
 ├── docs/
 │   ├── architecture/         Design and decisions
@@ -227,10 +233,12 @@ FINWATCH/
 │       │   ├── account/      Accounts people add
 │       │   ├── activity/     Public combined counts
 │       │   ├── config/       Security configuration
+│       │   ├── consent/      Permissions for future providers
 │       │   ├── country/      Country registry
 │       │   ├── dashboard/    Read-only totals
 │       │   ├── identity/     Users, sign-in, email, account deletion
 │       │   ├── ledger/       Transactions, transfers, categories
+│       │   ├── providers/    Interfaces only, no provider
 │       │   └── savings/      Savings goals
 │       ├── main/resources/db/migration/   Flyway migrations
 │       └── test/
@@ -250,20 +258,21 @@ FINWATCH/
 - Sign-in uses a server-side session in an HttpOnly cookie, and every change needs a CSRF token.
 - Each person's records are kept apart by a workspace ID taken from the session, never from the request.
 - Secrets belong in `.env` locally and in a managed secret store in production.
+- Sign-in attempts and emails are limited, to slow down guessing.
 
-There are known gaps to close before any public release, including no limit on wrong password
-attempts. They are listed in the [security architecture](docs/architecture/security-architecture.md#known-gaps).
+There are known gaps to close before any public release. They are listed in the
+[security architecture](docs/architecture/security-architecture.md#known-gaps).
 No legal or regulatory compliance is claimed.
 
 ## Roadmap
 
 Planned work, in no promised order or date:
 
-1. Before a public release: limit wrong password attempts, have the terms and privacy pages reviewed,
-   and set up hosting with HTTPS, backups and managed secrets.
-2. Investment tracking entered by hand.
-3. Identity verification through an authorised provider.
-4. Bank and mobile money connections, then choosing accounts and importing transactions.
+1. Before a public release: work through [Production readiness](docs/development/production-readiness.md).
+   [Going online](docs/development/going-online.md) covers the server. To show a test copy to a few
+   people first, see [Showing FINWATCH to testers](docs/development/external-testing.md).
+2. Identity verification through an authorised provider.
+3. Bank and mobile money connections, so that transactions arrive without a statement file.
 
-Steps 3 and 4 are designed in [Global integrations](docs/architecture/global-integrations.md). They
+Steps 2 and 3 are designed in [Global integrations](docs/architecture/global-integrations.md). They
 depend on contracting real providers and on legal review.

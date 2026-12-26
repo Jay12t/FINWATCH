@@ -1,7 +1,7 @@
 import { ApiError, apiJson, apiRequest } from "./client";
 
 export type EntryType = "INCOME" | "EXPENSE";
-export type TransactionType = EntryType | "TRANSFER" | "REVERSAL" | "ADJUSTMENT" | "OPENING_BALANCE";
+export type TransactionType = EntryType | "TRANSFER" | "REVERSAL" | "BALANCE_ADJUSTMENT" | "OPENING_BALANCE";
 
 /** Amounts stay decimal strings because JavaScript numbers would lose precision. */
 export interface Transaction {

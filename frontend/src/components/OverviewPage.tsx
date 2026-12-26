@@ -4,29 +4,34 @@ import {
   getDashboard,
   type CurrencySummary,
   type Dashboard,
-  type DateRange,
 } from "../api/dashboardApi";
 import { listTransactions, type Transaction } from "../api/transactionApi";
-import { formatDate, localDate } from "../utils/dates";
+import { localDate } from "../utils/dates";
 import { formatMoney, isZeroMoney } from "../utils/money";
-import { customRange, periodLabels, rangeFor, type Period } from "../utils/periods";
+import { findOpportunities } from "../utils/opportunities";
+import { chartPeriods } from "../utils/periods";
 import { useIsPhone } from "../utils/useIsPhone";
 import { AccountCard } from "./AccountCard";
+import { BalanceChart } from "./BalanceChart";
 import { BarList } from "./BarList";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
+import { Icon } from "./Icon";
 import { IncomeExpenseChart } from "./IncomeExpenseChart";
 import { PhoneBalance } from "./PhoneBalance";
 import { PhoneTransactionList } from "./PhoneTransactionList";
-import { TextField } from "./TextField";
 import { TransactionRow } from "./TransactionRow";
 import { WeekSpending } from "./WeekSpending";
 import { Loading } from "./Loading";
+import { NewsList } from "./NewsList";
+import { ShareChart } from "./ShareChart";
 
 const recentCount = 6;
 const cardCount = 3;
 
 interface OverviewPageProps {
+  /** Shown first when there are accounts in several currencies. */
+  defaultCurrency?: string;
   holderName?: string;
   onOpenAccount: (accountId: string) => void;
   onAddTransaction: () => void;
@@ -38,6 +43,7 @@ interface OverviewPageProps {
 }
 
 export function OverviewPage({
+  defaultCurrency = "",
   holderName = "",
   onOpenAccount,
   onOpenAccounts,
@@ -48,11 +54,7 @@ export function OverviewPage({
   onOpenTransfers,
 }: OverviewPageProps) {
   const isPhone = useIsPhone();
-  const [period, setPeriod] = useState<Period>("last30");
-  const [range, setRange] = useState<DateRange>(() => rangeFor("last30"));
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-  const [customError, setCustomError] = useState("");
+  const [days, setDays] = useState<number>(30);
   const [currency, setCurrency] = useState("");
   const [data, setData] = useState<{ dashboard: Dashboard; recent: Transaction[]; accounts: FinancialAccount[] } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,6 +65,7 @@ export function OverviewPage({
     let current = true;
     setLoading(true);
     setLoadError("");
+    const range = { from: localDate(1 - days) };
     Promise.all([
       getDashboard(range),
       listTransactions({ ...range, accountId: "", type: "", page: 0, size: recentCount, trackedOnly: true }),
@@ -83,24 +86,7 @@ export function OverviewPage({
     return () => {
       current = false;
     };
-  }, [range, attempt]);
-
-  function choosePeriod(next: Period) {
-    setPeriod(next);
-    setCustomError("");
-    if (next === "custom") {
-      setCustomFrom(range.from);
-      setCustomTo(range.to ?? localDate());
-    } else {
-      setRange(rangeFor(next));
-    }
-  }
-
-  function applyCustomDates() {
-    const next = customRange(customFrom, customTo);
-    setCustomError(typeof next === "string" ? next : "");
-    if (typeof next !== "string") setRange(next);
-  }
+  }, [days, attempt]);
 
   const dashboard = data?.dashboard;
   if (dashboard && dashboard.totalAccounts === 0 && dashboard.currencies.length === 0) {
@@ -115,7 +101,9 @@ export function OverviewPage({
     );
   }
 
-  const summary = dashboard?.currencies.find((item) => item.currency === currency) ?? dashboard?.currencies[0];
+  const summary = dashboard?.currencies.find((item) => item.currency === currency)
+    ?? dashboard?.currencies.find((item) => item.currency === defaultCurrency)
+    ?? dashboard?.currencies[0];
   const cards = data?.accounts.filter((account) =>
     account.includeInTracking && account.currency === summary?.currency) ?? [];
 
@@ -124,9 +112,6 @@ export function OverviewPage({
         action={<Button onClick={onOpenAccounts} variant="secondary">View all accounts</Button>}
         title="Your accounts"
       >
-        {dashboard?.to && dashboard.to !== localDate() && (
-          <p className="overview-empty">These cards show today’s balances, not the period above.</p>
-        )}
         <div className="account-grid">
           {cards.slice(0, cardCount).map((account) => (
             <AccountCard account={account} holderName={holderName} key={account.id}>
@@ -166,62 +151,6 @@ export function OverviewPage({
 
   return (
     <section className="accounts-page overview-page" aria-label="Financial overview">
-      <div className="overview-filters">
-        <div className="form-field">
-          <label className="field-label" htmlFor="overview-period">Period</label>
-          <select
-            className="select-control"
-            id="overview-period"
-            onChange={(event) => choosePeriod(event.target.value as Period)}
-            value={period}
-          >
-            {Object.entries(periodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>
-        {dashboard && summary && dashboard.currencies.length > 1 && (
-          <div className="form-field">
-            <label className="field-label" htmlFor="overview-currency">Currency</label>
-            <select
-              className="select-control"
-              id="overview-currency"
-              onChange={(event) => setCurrency(event.target.value)}
-              value={summary.currency}
-            >
-              {dashboard.currencies.map((item) => <option key={item.currency}>{item.currency}</option>)}
-            </select>
-          </div>
-        )}
-        {period === "custom" && (
-          <form
-            className="overview-custom"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyCustomDates();
-            }}
-          >
-            <TextField
-              id="overview-from"
-              label="From"
-              max={localDate()}
-              onChange={(event) => setCustomFrom(event.target.value)}
-              type="date"
-              value={customFrom}
-            />
-            <TextField
-              id="overview-to"
-              label="To"
-              max={localDate()}
-              onChange={(event) => setCustomTo(event.target.value)}
-              type="date"
-              value={customTo}
-            />
-            <Button type="submit" variant="secondary">Apply</Button>
-          </form>
-        )}
-      </div>
-      {customError && <p className="accounts-message accounts-error" role="alert">{customError}</p>}
-
       {loadError && (
         <div className="accounts-load-error" role="alert">
           <p>{loadError}</p>
@@ -232,10 +161,37 @@ export function OverviewPage({
 
       {data && dashboard && (
         <div className={`overview-content${loading ? " overview-updating" : ""}`} aria-busy={loading}>
-          <p className="accounts-description" role="status">
-            {formatDate(dashboard.from)}{dashboard.from === localDate() ? "" : ` to ${dashboard.to ? formatDate(dashboard.to) : "today"}`}
-            {dashboard.currencies.length > 1 && ". Each currency is shown on its own and never added to another."}
-          </p>
+          <Panel
+            action={dashboard.currencies.length > 1 && summary && (
+              <select
+                aria-label="Currency"
+                className="select-control"
+                onChange={(event) => setCurrency(event.target.value)}
+                value={summary.currency}
+              >
+                {dashboard.currencies.map((item) => <option key={item.currency}>{item.currency}</option>)}
+              </select>
+            )}
+            title="How your money is moving"
+          >
+            {summary && <BalanceChart key={`${dashboard.from}:${summary.currency}`} summary={summary} />}
+            <div aria-label="Period" className="chart-periods" role="group">
+              {chartPeriods.map((item) => (
+                <button
+                  aria-label={item.name}
+                  aria-pressed={days === item.days}
+                  key={item.days}
+                  onClick={() => setDays(item.days)}
+                  type="button"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {dashboard.currencies.length > 1 && (
+              <p className="overview-empty">Each currency is shown on its own and never added to another.</p>
+            )}
+          </Panel>
           {summary ? (
             <OverviewFigures
               accountsPanel={accountsPanel}
@@ -279,17 +235,15 @@ function OverviewFigures({
 }) {
   const isPhone = useIsPhone();
   const money = (amount: string) => formatMoney(amount, summary.currency);
-  const asOf = dashboard.to ? `On ${formatDate(dashboard.to)}` : "Now";
   const goals = dashboard.goals.filter((goal) => goal.currency === summary.currency);
-  const largestExpense = Number(summary.spending[0]?.amount ?? 0);
-  const largestBalance = Math.max(0, ...summary.accounts.map((account) => Math.abs(Number(account.balance))));
+  const opportunities = findOpportunities(summary, goals);
   const hasFlows = !isZeroMoney(summary.income) || !isZeroMoney(summary.expenses);
   const excluded = dashboard.excludedAccounts;
 
   const chart = (
     <Panel title="Income and expenses">
       {hasFlows
-        ? <IncomeExpenseChart key={`${dashboard.from}:${dashboard.to}:${summary.currency}`} summary={summary} />
+        ? <IncomeExpenseChart key={`${dashboard.from}:${summary.currency}`} summary={summary} />
         : <p className="overview-empty">No income or expenses in this period.</p>}
     </Panel>
   );
@@ -300,13 +254,13 @@ function OverviewFigures({
         {summary.spending.length === 0 ? (
           <p className="overview-empty">No expenses in this period.</p>
         ) : (
-          <BarList
-            items={summary.spending.map((item) => ({
+          <ShareChart
+            shares={summary.spending.map((item) => ({
               id: item.categoryId ?? "none",
               name: item.categoryName ?? "No category",
               value: money(item.amount),
               note: `${item.percent}% of expenses`,
-              length: (Number(item.amount) / largestExpense) * 100,
+              amount: Number(item.amount),
             }))}
             label="Spending by category"
           />
@@ -316,15 +270,15 @@ function OverviewFigures({
         {summary.accounts.length === 0 ? (
           <p className="overview-empty">You had no {summary.currency} accounts in this period.</p>
         ) : (
-          <BarList
-            items={summary.accounts.map((account) => ({
+          <ShareChart
+            shares={summary.accounts.map((account) => ({
               id: account.id,
               name: account.name,
               value: money(account.balance),
               note: account.percent !== null
                 ? `${account.percent}% of money held`
                 : isZeroMoney(account.balance) ? "Empty" : "Owed or overdrawn",
-              length: largestBalance === 0 ? 0 : (Math.abs(Number(account.balance)) / largestBalance) * 100,
+              amount: Number(account.balance),
               negative: account.balance.startsWith("-"),
             }))}
             label="Balance by account"
@@ -352,10 +306,28 @@ function OverviewFigures({
       </Panel>
     </>
   );
+  const possibilities = opportunities.length > 0 && (
+    <Panel
+      action={<Button onClick={onOpenSavings} variant="secondary">{goals.length > 0 ? "Add to savings" : "Start a goal"}</Button>}
+      title="What your money could do"
+    >
+      <ul aria-label="What your money could do" className="opportunity-list">
+        {opportunities.map((item) => (
+          <li key={item.id}>
+            <span aria-hidden="true" className="opportunity-icon"><Icon name={item.icon} size={18} /></span>
+            <strong>{item.title}</strong>
+            <p>{item.detail}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="overview-empty">Worked out from your own records. Not financial advice.</p>
+    </Panel>
+  );
+  const news = <Panel title="Financial news"><NewsList /></Panel>;
   const smallStats = (
     <>
       <Stat label="Net cash flow" note="Income less expenses" value={money(summary.netCashFlow)} />
-      <Stat label="Saved in goals" note={asOf} value={money(summary.saved)} />
+      <Stat label="Saved in goals" note="Now" value={money(summary.saved)} />
       <Stat
         label="Active accounts"
         note={excluded > 0 ? `${excluded} excluded from tracking` : "Now, in all currencies"}
@@ -369,17 +341,19 @@ function OverviewFigures({
     return (
       <>
         <PhoneBalance
-          note={asOf}
+          note="Now"
           onAdd={onAddTransaction}
           onReports={onOpenReports}
           onSave={onOpenSavings}
           onTransfer={onOpenTransfers}
           summary={summary}
         />
+        {possibilities}
         {accountsPanel}
+        <div className="overview-columns">{breakdowns}</div>
         {week}
         {recentPanel}
-        <div className="overview-columns">{breakdowns}</div>
+        {news}
         {chart}
         <dl className="overview-stats">{smallStats}</dl>
       </>
@@ -390,8 +364,8 @@ function OverviewFigures({
     <>
       <dl className="overview-stats">
         {summary.accounts.length > 0
-          ? <Stat label="Total balance" note={asOf} value={money(summary.balance)} />
-          : <Stat label="Total balance" note={`No ${summary.currency} accounts tracked by then`} value="—" />}
+          ? <Stat label="Total balance" note="Now" value={money(summary.balance)} />
+          : <Stat label="Total balance" note={`No ${summary.currency} accounts tracked`} value="—" />}
         <Stat label="Income" note="In this period" value={money(summary.income)} />
         <Stat label="Expenses" note="In this period" value={money(summary.expenses)} />
         {smallStats}
@@ -402,9 +376,11 @@ function OverviewFigures({
         {week}
       </div>
 
+      {possibilities}
       <div className="overview-columns">{breakdowns}</div>
       {accountsPanel}
       {recentPanel}
+      {news}
     </>
   );
 }

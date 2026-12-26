@@ -1,0 +1,98 @@
+# The front door of the test copy. Everything needs the testers' password first.
+{
+	servers {
+		# Port 18090 accepts only this computer, so these are Docker's own addresses. Tailscale
+		# supplies the visitor's address, which the sign-in limits need.
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		-Server
+	}
+
+	basic_auth {
+		{$GATE_NAME:tester} {$GATE_HASH}
+	}
+
+	# Testers use ready-made accounts, so nobody types real personal details here. Consent has no
+	# provider behind it yet.
+	@off path /api/v1/auth/register /api/v1/auth/verif* /api/v1/auth/password-re* /api/v1/auth/security-question /api/v1/auth/account-deletion /api/v1/consents /api/v1/consents/*
+	handle @off {
+		header Content-Type application/problem+json
+		respond `{"status":403,"detail":"This is turned off in the test copy."}` 403
+	}
+
+	handle /api/* {
+		reverse_proxy backend:8080 {
+			header_up -Authorization
+		}
+	}
+
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "private, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# News and prices for the backend, which cannot reach the internet itself. This port is not published, and only
+# these public feeds are passed on.
+:81 {
+	handle /federal-reserve {
+		rewrite * /feeds/press_monetary.xml
+		reverse_proxy https://www.federalreserve.gov {
+			header_up Host {upstream_hostport}
+			header_up -X-Forwarded-*
+		}
+	}
+	handle /ecb {
+		rewrite * /rss/press.html
+		reverse_proxy https://www.ecb.europa.eu {
+			header_up Host {upstream_hostport}
+			header_up -X-Forwarded-*
+		}
+	}
+	handle /coins {
+		rewrite * /api/v3/coins/markets?vs_currency=usd&per_page=250
+		reverse_proxy https://api.coingecko.com {
+			header_up Host {upstream_hostport}
+			header_up -X-Forwarded-*
+		}
+	}
+	handle /coin-rates {
+		rewrite * /api/v3/simple/price?ids=bitcoin&vs_currencies=usd,ghs,ngn,kes,zar,xof,eur,gbp,cad,aud,inr,jpy,cny,aed,chf
+		reverse_proxy https://api.coingecko.com {
+			header_up Host {upstream_hostport}
+			header_up -X-Forwarded-*
+		}
+	}
+	handle /ghana-shares {
+		rewrite * /apis/gse/live
+		reverse_proxy https://dev.kwayisi.org {
+			header_up Host {upstream_hostport}
+			header_up -X-Forwarded-*
+		}
+	}
+	handle {
+		respond 404
+	}
+}

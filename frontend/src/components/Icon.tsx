@@ -22,6 +22,7 @@ type IconName =
   | "grid"
   | "help"
   | "home"
+  | "key"
   | "menu"
   | "more"
   | "pause"
@@ -61,6 +62,7 @@ const paths: Record<IconName, ReactNode> = {
   grid: <><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></>,
   help: <><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01" /></>,
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v12h14V9M9 21v-7h6v7" /></>,
+  key: <><circle cx="8" cy="15" r="5" /><path d="m11.5 11.5 8-8M16 7l3 3M13.5 9.5l2 2" /></>,
   menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
   more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
   pause: <><path d="M8 5v14M16 5v14" /></>,

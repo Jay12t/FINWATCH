@@ -2,6 +2,8 @@ package com.finwatch.country.infrastructure;
 
 import com.finwatch.country.application.Country;
 import com.finwatch.country.application.Country.IdentityDocument;
+import com.finwatch.country.application.Country.Institution;
+import com.finwatch.country.application.Country.InstitutionKind;
 import com.finwatch.country.application.Country.Provider;
 import com.finwatch.country.application.Country.ProviderKind;
 import com.finwatch.country.application.Country.Services;
@@ -47,7 +49,8 @@ class JdbcCountryRepository implements CountryRepository {
                                 country(rs),
                                 rs.getString("compliance_review_status"),
                                 identityDocuments(code),
-                                providers(code)),
+                                providers(code),
+                                institutions(code)),
                         code)
                 .stream()
                 .findFirst();
@@ -68,6 +71,13 @@ class JdbcCountryRepository implements CountryRepository {
                         + "WHERE c.country_code = ? AND c.enabled = TRUE AND p.enabled = TRUE ORDER BY p.name",
                 (rs, rowNum) -> new Provider(
                         rs.getString("code"), rs.getString("name"), ProviderKind.valueOf(rs.getString("kind"))),
+                code);
+    }
+
+    private List<Institution> institutions(String code) {
+        return jdbcTemplate.query(
+                "SELECT kind, name FROM country_institutions WHERE country_code = ? ORDER BY name",
+                (rs, rowNum) -> new Institution(InstitutionKind.valueOf(rs.getString("kind")), rs.getString("name")),
                 code);
     }
 

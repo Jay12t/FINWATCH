@@ -1,0 +1,70 @@
+# A separate FINWATCH with invented data, for showing to testers through Tailscale Funnel.
+# Start it with deploy/demo.mjs. See docs/development/external-testing.md.
+# It shares nothing with docker-compose.yml: other database, other passwords, no email account.
+name: finwatch-demo
+
+services:
+  mysql:
+    image: mysql:8.4
+    command: --log-bin-trust-function-creators=1
+    environment:
+      MYSQL_DATABASE: finwatch
+      MYSQL_USER: finwatch
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run node deploy/demo.mjs start}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run node deploy/demo.mjs start}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  backend:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/finwatch
+      SPRING_DATASOURCE_USERNAME: finwatch
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      FINWATCH_EMAIL_SMTP_ENABLED: "false"
+      FRONTEND_ORIGINS: ${DEMO_URL:?Run node deploy/demo.mjs start}
+      FRONTEND_URL: ${DEMO_URL}
+      SESSION_COOKIE_SECURE: "true"
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # The backend has no internet, so the website container passes on these public feeds only.
+      FINWATCH_NEWS_FEDERAL_RESERVE_FEED: http://web:81/federal-reserve
+      FINWATCH_NEWS_ECB_FEED: http://web:81/ecb
+      FINWATCH_MARKET_COINS_FEED: http://web:81/coins
+      FINWATCH_MARKET_COIN_RATES_FEED: http://web:81/coin-rates
+      FINWATCH_MARKET_GHANA_SHARES_FEED: http://web:81/ghana-shares
+    networks: [private]
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.online
+    environment:
+      GATE_NAME: ${GATE_NAME:-tester}
+      GATE_HASH: ${GATE_HASH:?Run node deploy/demo.mjs start}
+    ports:
+      # Only this computer can connect. Tailscale Funnel runs here and passes testers on.
+      - "127.0.0.1:18090:80"
+    volumes:
+      - ./deploy/Caddyfile.demo:/etc/caddy/Caddyfile:ro
+    networks: [private, front]
+    depends_on:
+      - backend
+
+networks:
+  # No way in from outside and no way out to the internet.
+  private:
+    internal: true
+  front:
+
+volumes:
+  mysql_data:

@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+!.env.online.example
+backups/
 backend/target/
 node_modules/
 frontend/dist/

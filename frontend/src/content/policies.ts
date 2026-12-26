@@ -10,7 +10,7 @@ export interface PolicySection {
   body: (string | string[])[];
 }
 
-export const policyUpdated = "25 December 2026";
+export const policyUpdated = "26 December 2026";
 
 export const policies: Record<PolicyKind, { title: string; summary: string[]; sections: PolicySection[] }> = {
   terms: {
@@ -156,6 +156,7 @@ export const policies: Record<PolicyKind, { title: string; summary: string[]; se
           [
             "your name, email address, date of birth and country",
             "your password and the answer to your security question, both scrambled so that we cannot read them",
+            "if you add a passkey, its name and public key; your face, fingerprint and device PIN never leave your device",
             "when you accepted these policies, and which version",
           ],
           "About your money, only what you enter:",

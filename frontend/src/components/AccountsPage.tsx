@@ -14,16 +14,19 @@ import {
   type FinancialAccount,
 } from "../api/accountApi";
 import { ApiError } from "../api/client";
+import { getCountryServices, type Institution } from "../api/countryApi";
 import { accountTypeLabels } from "../utils/accountLabels";
-import { formatMoney, validOpeningBalance } from "../utils/money";
+import { addMoney, formatMoney, validOpeningBalance } from "../utils/money";
 import { useIsPhone } from "../utils/useIsPhone";
 import { AccountCard } from "./AccountCard";
 import { AccountDetailsCard } from "./AccountDetailsCard";
 import { Button } from "./Button";
+import { FormPageClose } from "./FormPageClose";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 import { PhoneWallet } from "./PhoneWallet";
+import { ShareChart } from "./ShareChart";
 import { TextField } from "./TextField";
 
 function messageFrom(error: unknown): string {
@@ -33,6 +36,7 @@ function messageFrom(error: unknown): string {
 }
 
 interface AccountsPageProps {
+  countryCode?: string;
   defaultCurrency?: string;
   holderName?: string;
   /** Opens this account's details once the accounts have loaded. */
@@ -41,6 +45,7 @@ interface AccountsPageProps {
 }
 
 export function AccountsPage({
+  countryCode = "",
   defaultCurrency = "",
   holderName = "",
   initialAccountId = "",
@@ -237,6 +242,8 @@ export function AccountsPage({
         </div>
       )}
 
+      {!loading && !loadError && <BalanceShares accounts={current} />}
+
       {!loading && !loadError && removed.length > 0 && (
         <section aria-labelledby="removed-accounts-heading" className="removed-accounts surface-card">
           <h3 id="removed-accounts-heading">Removed accounts</h3>
@@ -266,6 +273,7 @@ export function AccountsPage({
       {(creating || editing) && (
         <AccountForm
           account={editing}
+          countryCode={countryCode}
           defaultCurrency={defaultCurrency}
           onClose={() => {
             setCreating(false);
@@ -287,18 +295,55 @@ export function AccountsPage({
   );
 }
 
+/** How the money held in each currency is spread. Debts are left out, because they are not held. */
+function BalanceShares({ accounts }: { accounts: FinancialAccount[] }) {
+  const held = accounts.filter((account) => account.accountClass === "ASSET" && Number(account.currentBalance) > 0);
+  const currencies = [...new Set(held.map((account) => account.currency))]
+    .map((currency) => ({ currency, parts: held.filter((account) => account.currency === currency) }))
+    .filter(({ parts }) => parts.length > 1);
+  return currencies.map(({ currency, parts }) => {
+    const total = parts.reduce((sum, account) => addMoney(sum, account.currentBalance), "0");
+    const title = `Where your ${currency} is`;
+    return (
+      <section aria-label={title} className="overview-panel surface-card" key={currency}>
+        <div className="overview-panel-heading">
+          <h2>{title}</h2>
+          <strong>{formatMoney(total, currency)}</strong>
+        </div>
+        <ShareChart
+          label={title}
+          shares={[...parts]
+            .sort((first, second) => Number(second.currentBalance) - Number(first.currentBalance))
+            .map((account) => ({
+              id: account.id,
+              name: account.name,
+              value: formatMoney(account.currentBalance, currency),
+              note: `${((Number(account.currentBalance) / Number(total)) * 100).toFixed(1)}% of money held`,
+              amount: Number(account.currentBalance),
+            }))}
+        />
+      </section>
+    );
+  });
+}
+
 interface AccountFormProps {
   account: FinancialAccount | null;
+  countryCode: string;
   defaultCurrency: string;
   onClose: () => void;
   onSave: (input: CreateAccountInput | AccountDetailsInput) => Promise<void>;
 }
 
-function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormProps) {
+const typedProvider = "typed";
+
+function AccountForm({ account, countryCode, defaultCurrency, onClose, onSave }: AccountFormProps) {
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<AccountType>(account?.type ?? "BANK");
   const [accountClass, setAccountClass] = useState<AccountClass>(account?.accountClass ?? "ASSET");
   const [providerName, setProviderName] = useState(account?.providerName ?? "");
+  const [institutions, setInstitutions] = useState<Institution[]>([]);
+  const [typing, setTyping] = useState(false);
   const [accountNumberLast4, setAccountNumberLast4] = useState(account?.accountNumberLast4 ?? "");
   const [currency, setCurrency] = useState(account?.currency ?? defaultCurrency);
   const [currentBalance, setCurrentBalance] = useState("");
@@ -306,6 +351,24 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const isNew = account === null;
+  const hasMobileMoney = institutions.length === 0 || institutions.some((item) => item.kind === "MOBILE_MONEY");
+  const names = type === "CASH_WALLET" || type === "CRYPTOCURRENCY" ? [] : institutions
+    .filter((item) => (item.kind === "MOBILE_MONEY") === (type === "MOBILE_MONEY"))
+    .map((item) => item.name);
+  const typesProvider = names.length === 0 || typing || (providerName !== "" && !names.includes(providerName));
+
+  useEffect(() => {
+    if (!countryCode) return;
+    let current = true;
+    // Without the list, the name is typed instead.
+    getCountryServices(countryCode).then(
+      (services) => { if (current) setInstitutions(services.institutions ?? []); },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [countryCode]);
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
@@ -330,7 +393,8 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
       setFormError("Enter exactly the last 4 digits of the account number, or leave it empty.");
       return;
     }
-    if (isNew && !validOpeningBalance(currentBalance.trim())) {
+    const startingBalance = currentBalance.trim() || "0";
+    if (isNew && !validOpeningBalance(startingBalance)) {
       setFormError("Enter a valid balance with up to 16 integer and 8 fractional digits.");
       return;
     }
@@ -344,7 +408,7 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
       currency: currency.trim().toUpperCase(),
     };
     const input: CreateAccountInput | AccountDetailsInput = isNew
-      ? { ...details, currentBalance: currentBalance.trim(), includeInTracking }
+      ? { ...details, currentBalance: startingBalance, includeInTracking }
       : details;
     setSaving(true);
     try {
@@ -357,7 +421,7 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
   }
 
   return (
-    <div className="account-form-backdrop" onMouseDown={(event) => {
+    <div className="account-form-backdrop form-page" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !saving) onClose();
     }}>
       <section
@@ -371,9 +435,7 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
             <p className="page-eyebrow">{isNew ? "NEW ACCOUNT" : "ACCOUNT DETAILS"}</p>
             <h2 id="account-form-title">{isNew ? "Add an account" : "Edit account"}</h2>
           </div>
-          <Button aria-label="Close account form" disabled={saving} onClick={onClose} type="button" variant="quiet">
-            <Icon name="x" size={20} />
-          </Button>
+          <FormPageClose busy={saving} label="Close account form" onClose={onClose} />
         </div>
         <form className="account-form" onSubmit={submit} noValidate>
           <TextField
@@ -388,8 +450,14 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
           />
           <div className="form-field">
             <label className="field-label" htmlFor="account-type">Account type</label>
-            <select className="select-control" id="account-type" onChange={(event) => setType(event.target.value as AccountType)} value={type}>
-              {Object.entries(accountTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <select className="select-control" id="account-type" onChange={(event) => {
+              setType(event.target.value as AccountType);
+              setTyping(false);
+              if (names.includes(providerName)) setProviderName("");
+            }} value={type}>
+              {Object.entries(accountTypeLabels)
+                .filter(([value]) => value !== "MOBILE_MONEY" || hasMobileMoney || type === "MOBILE_MONEY")
+                .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
           <div className="form-field">
@@ -399,14 +467,42 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
               <option value="LIABILITY">Liability</option>
             </select>
           </div>
-          <TextField
-            autoComplete="organization"
-            id="account-provider"
-            label="Bank or provider (optional)"
-            maxLength={120}
-            onChange={(event) => setProviderName(event.target.value)}
-            value={providerName}
-          />
+          <div className="form-field">
+            {names.length > 0 && (
+              <>
+                <label className="field-label" htmlFor="account-institution">
+                  {type === "MOBILE_MONEY" ? "Mobile money service (optional)" : "Bank (optional)"}
+                </label>
+                <select
+                  className="select-control"
+                  id="account-institution"
+                  onChange={(event) => {
+                    const chosen = event.target.value;
+                    setTyping(chosen === typedProvider);
+                    setProviderName(chosen === typedProvider ? "" : chosen);
+                  }}
+                  value={typesProvider ? typedProvider : providerName}
+                >
+                  <option value="">Choose from the list</option>
+                  {names.map((item) => <option key={item} value={item}>{item}</option>)}
+                  <option value={typedProvider}>Not listed, I’ll type it</option>
+                </select>
+              </>
+            )}
+            {typesProvider && (
+              <TextField
+                autoComplete="organization"
+                id="account-provider"
+                label={names.length > 0 ? "Its name" : "Bank or provider (optional)"}
+                maxLength={120}
+                onChange={(event) => {
+                  setTyping(true);
+                  setProviderName(event.target.value);
+                }}
+                value={providerName}
+              />
+            )}
+          </div>
           {type !== "CASH_WALLET" && (
             <TextField
               autoComplete="off"
@@ -433,11 +529,11 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
               <TextField
                 autoComplete="off"
                 id="account-opening-balance"
+                hint="Leave it empty to start at 0.00. FINWATCH then updates the balance from what you record."
                 inputMode="decimal"
-                label="Current balance"
+                label="Starting balance (optional)"
                 onChange={(event) => setCurrentBalance(event.target.value)}
                 placeholder="0.00"
-                required
                 value={currentBalance}
               />
               <label className="tracking-toggle">
@@ -448,7 +544,7 @@ function AccountForm({ account, defaultCurrency, onClose, onSave }: AccountFormP
                 />
                 <span>Include in consolidated tracking</span>
               </label>
-              <p className="form-note">The balance is recorded exactly as entered. No bank or provider connection is made.</p>
+              <p className="form-note">No bank or provider connection is made.</p>
             </>
           )}
           {formError && <p className="form-error-message" role="alert">{formError}</p>}

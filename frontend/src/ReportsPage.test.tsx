@@ -7,7 +7,7 @@ import { monthlyReport, reportRows } from "./utils/report";
 
 const summary = {
   currency: "GHS", balance: "0", income: "0", expenses: "0", netCashFlow: "0", saved: "0", step: "DAY" as const,
-  series: [{ from: "2026-02-01", to: "2026-02-28", income: "0", expenses: "0" }],
+  candles: [], series: [{ from: "2026-02-01", to: "2026-02-28", income: "0", expenses: "0" }],
   spending: [] as { categoryId: string | null; categoryName: string | null; amount: string; percent: string }[],
   accounts: [] as { id: string; name: string; type: string; balance: string; percent: string | null }[],
 };

@@ -46,8 +46,31 @@ Every `POST`, `PUT`, `PATCH` and `DELETE` needs the CSRF header, `X-XSRF-TOKEN`.
 | `POST /auth/password-recovery` | Public | Email a recovery link |
 | `POST /auth/password-reset/challenge` | Public | Get the security question for a link, if one is set |
 | `POST /auth/password-reset` | Public | Set a new password |
+| `POST /auth/password-change` | Signed in | Change the password; needs the current one, and ends other sessions |
 | `POST /auth/security-question` | Signed in | Set the recovery question |
+| `GET /auth/passkeys` | Signed in | The person's passkeys |
+| `POST /auth/passkeys/options` | Signed in | Start adding a passkey; needs the password |
+| `POST /auth/passkeys` | Signed in | Finish adding it |
+| `DELETE /auth/passkeys/{id}` | Signed in | Remove a passkey, and end other sessions |
+| `POST /auth/passkeys/sign-in/options` | Public | Start signing in with a passkey |
+| `POST /auth/passkeys/sign-in` | Public | Finish signing in |
 | `POST /auth/account-deletion` | Signed in | Erase the account; needs the password |
+
+### Investments
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /investments` | Signed in | What the person owns, valued at the latest prices |
+| `GET /investments/instruments` | Signed in | Coins or Ghana shares that can be tracked, with prices |
+| `POST /investments` | Signed in | Track an investment |
+| `PUT /investments/{id}` | Signed in | Change how much is owned or was paid |
+| `DELETE /investments/{id}` | Signed in | Stop tracking it |
+
+### News
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /news/headlines` | Signed in | Newest central bank announcements, with links to their publishers |
 
 ### Country and onboarding
 
@@ -93,6 +116,8 @@ All need a session.
 
 | Method and path | Key | Purpose |
 |---|---|---|
+| `POST /statement-imports/check` | | Say which statement lines are recorded already; saves nothing |
+| `POST /statement-imports` | | Record up to 500 chosen lines together, or none |
 | `GET /transfers` | | Paged list |
 | `POST /transfers` | Yes | Move money between two active asset accounts in one currency |
 | `GET /transfers/{transferId}` | | One transfer |
@@ -112,11 +137,27 @@ All need a session.
 | `POST /savings-goals/{goalId}/withdrawals` | Yes | Move money out |
 | `GET /savings-goals/{goalId}/movements` | | Paged history |
 
+### Consent
+
+All need a session. People see and change only their own consents.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /consents/purposes` | What can be agreed to, for how long, and the current policy version |
+| `GET /consents` | Your consents, newest first; `activeOnly=true` leaves out ended ones |
+| `GET /consents/{consentId}` | One consent with its status: `ACTIVE`, `REVOKED` or `EXPIRED` |
+| `POST /consents` | Give consent, using `providerCode`, `purpose`, `scopes` and `policyVersion` |
+| `POST /consents/{consentId}/revocation` | Revoke it. Repeating this changes nothing |
+
+No provider is available yet, so `POST /consents` is refused with `409`. It also gives `409` when the
+policy version is out of date or an active consent already exists, and `400` when a scope does not
+belong to the purpose. Consent times are UTC and have no time zone in the text.
+
 ### Totals
 
 | Method and path | Access | Purpose |
 |---|---|---|
-| `GET /dashboard` | Signed in | Totals for each currency from `from` to an optional `to`, up to 5 years |
+| `GET /dashboard` | Signed in | Totals for each currency from `from` to an optional `to`, up to 5 years. Without `to` it also gives the balance as candles |
 | `GET /activity` | Public | Combined platform counts, refreshed every five minutes |
 
 ## Example
@@ -149,8 +190,8 @@ from the security layer may have no `detail`.
 |---|---|
 | `400` | A value is missing or not allowed |
 | `401` | Not signed in, wrong sign-in details, or a path that is not open |
-| `403` | The CSRF token is missing or wrong |
+| `403` | The CSRF token is missing or wrong, or consent is missing |
 | `404` | Not found, or it belongs to someone else |
 | `409` | Refused in the current state, such as not enough money or a reused key |
-| `429` | Too many verification codes were requested |
+| `429` | Too many sign-in attempts or emails were requested |
 | `503` | Email is not set up, or could not be sent |

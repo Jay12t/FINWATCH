@@ -40,7 +40,8 @@ class IdentityServiceTest {
         when(countries.requireSelectable("gh")).thenReturn("GH");
         ObjectProvider<EmailDelivery> emailProvider = mock(ObjectProvider.class);
         when(emailProvider.getIfAvailable()).thenReturn(emailDelivery);
-        service = new IdentityService(repository, new BCryptPasswordEncoder(4), emailProvider, countries);
+        service = new IdentityService(
+                repository, mock(com.finwatch.identity.infrastructure.JdbcPasskeyRepository.class), new BCryptPasswordEncoder(4), emailProvider, countries);
     }
 
     @Test

@@ -297,7 +297,7 @@ describe("transactions page", () => {
     expect(list.queryByRole("button", { name: /^Reverse / })).toBeNull();
 
     const types = within(screen.getByRole("group", { name: "Type" }));
-    expect(types.getAllByRole("button")).toHaveLength(6);
+    expect(types.getAllByRole("button")).toHaveLength(7);
     fireEvent.click(types.getByRole("button", { name: "Income" }));
     await waitFor(() => expect(sent("GET", "/api/v1/transactions").at(-1)?.url.searchParams.get("type")).toBe("INCOME"));
     expect(types.getAllByRole("button", { pressed: true }).map((chip) => chip.textContent)).toEqual(["Income"]);

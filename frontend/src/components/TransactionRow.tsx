@@ -10,6 +10,7 @@ export const typeLabels: Partial<Record<TransactionType, string>> = {
   TRANSFER: "Transfer",
   REVERSAL: "Reversal",
   OPENING_BALANCE: "Opening balance",
+  BALANCE_ADJUSTMENT: "Balance correction",
 };
 
 /** Shows the reverse action only when `onReverse` is given. */

@@ -57,6 +57,7 @@ export function TransferForm({ accounts, onClose, onSaved }: TransferFormProps) 
   if (reviewing && source && destination && sourceAfter && destinationAfter) {
     return (
       <FormDialog
+        page
         eyebrow="STEP 2 OF 2"
         key="review"
         onBack={() => setReviewing(false)}
@@ -136,6 +137,7 @@ export function TransferForm({ accounts, onClose, onSaved }: TransferFormProps) 
 
   return (
     <FormDialog
+      page
       eyebrow="STEP 1 OF 2"
       key="details"
       onClose={onClose}

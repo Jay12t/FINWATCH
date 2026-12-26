@@ -3,6 +3,10 @@ package com.finwatch.ledger.application;
 import com.finwatch.account.domain.AccountStatus;
 import com.finwatch.account.domain.FinancialAccount;
 import com.finwatch.ledger.application.LedgerPostingService.AccountPair;
+import com.finwatch.ledger.application.StatementImportService.ImportCommand;
+import com.finwatch.ledger.application.StatementImportService.ImportLine;
+import com.finwatch.ledger.application.StatementImportService.ImportResult;
+import com.finwatch.ledger.application.StatementImportService.Line;
 import com.finwatch.ledger.domain.FinancialTransaction;
 import com.finwatch.ledger.domain.LedgerAccount;
 import com.finwatch.ledger.domain.LedgerJournal;
@@ -13,9 +17,12 @@ import com.finwatch.ledger.domain.TransactionType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -94,6 +101,70 @@ class TransactionPostingService {
                 command.idempotencyKey(),
                 requestHash);
         return new PostingResult(posted, false);
+    }
+
+    /** Records every new line in one database transaction, so a statement is never half imported. */
+    ImportResult importStatement(ImportCommand command) {
+        FinancialAccount account = ledger.lockAccount(command.tenantId(), command.accountId());
+        BigDecimal change = BigDecimal.ZERO;
+        LocalDate earliest = null;
+        int imported = 0;
+        for (ImportLine item : command.lines()) {
+            Line line = item.line();
+            String key = StatementImportService.lineKey(command.accountId(), line.source());
+            if (transactions.findByIdempotencyKey(command.tenantId(), key).isPresent()) {
+                continue;
+            }
+            record(new RecordTransactionCommand(
+                    command.tenantId(), command.actorId(), key, line.type(), command.accountId(), line.amount(),
+                    command.currency(), item.categoryId(), item.description().trim(), line.occurredOn()));
+            change = line.type() == TransactionType.INCOME
+                    ? change.add(line.amount()) : change.subtract(line.amount());
+            earliest = earliest == null || line.occurredOn().isBefore(earliest) ? line.occurredOn() : earliest;
+            imported++;
+        }
+        if (imported > 0) {
+            if (command.keepBalance() && change.signum() != 0) {
+                correctBalance(command, account, change.negate(), earliest);
+            }
+            ledger.audit(command.tenantId(), command.actorId(), "STATEMENT_IMPORTED", Map.of(
+                    "financialAccountId", command.accountId().toString(),
+                    "imported", String.valueOf(imported),
+                    "balanceKept", String.valueOf(command.keepBalance())));
+        }
+        return new ImportResult(imported, command.lines().size() - imported,
+                ledger.lockAccount(command.tenantId(), command.accountId()).currentBalance());
+    }
+
+    /**
+     * Posts the difference before the first imported line. The balance the person entered already included
+     * those lines, so it is the money they started with that was different.
+     */
+    private void correctBalance(
+            ImportCommand command, FinancialAccount account, BigDecimal difference, LocalDate occurredOn) {
+        LedgerAccount accountLedger = transactions.financialLedgerAccount(command.tenantId(), account.id());
+        LedgerAccount adjustments = transactions.systemLedgerAccount(
+                command.tenantId(), account.currency(), SystemAccountCode.BALANCE_ADJUSTMENT);
+        UUID id = UUID.randomUUID();
+        ledger.post(
+                new FinancialTransaction(
+                        id,
+                        command.tenantId(),
+                        TransactionType.BALANCE_ADJUSTMENT,
+                        TransactionStatus.DRAFT,
+                        "Starting balance corrected for imported statement",
+                        occurredOn.atStartOfDay(ZoneOffset.UTC).toInstant(),
+                        null,
+                        command.actorId(),
+                        null,
+                        null,
+                        null),
+                difference.signum() > 0
+                        ? LedgerJournal.transfer(accountLedger, adjustments, difference)
+                        : LedgerJournal.transfer(adjustments, accountLedger, difference.negate()),
+                List.of(accountLedger),
+                "statement-balance:" + id,
+                IdempotentSubmission.hash("STATEMENT_BALANCE", id));
     }
 
     PostingResult transfer(TransferCommand command) {

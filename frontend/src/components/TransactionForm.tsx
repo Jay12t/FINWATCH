@@ -12,7 +12,7 @@ import {
 import { localDate } from "../utils/dates";
 import { formatMoney, validTransactionAmount } from "../utils/money";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { FormPageClose } from "./FormPageClose";
 import { TextField } from "./TextField";
 
 interface TransactionFormProps {
@@ -124,7 +124,7 @@ export function TransactionForm({
   }
 
   return (
-    <div className="account-form-backdrop" onMouseDown={(event) => {
+    <div className="account-form-backdrop form-page" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
       <section
@@ -138,9 +138,7 @@ export function TransactionForm({
             <p className="page-eyebrow">NEW TRANSACTION</p>
             <h2 id="transaction-form-title">Add a transaction</h2>
           </div>
-          <Button aria-label="Close transaction form" disabled={busy} onClick={onClose} type="button" variant="quiet">
-            <Icon name="x" size={20} />
-          </Button>
+          <FormPageClose busy={busy} label="Close transaction form" onClose={onClose} />
         </div>
         <form className="transaction-form" onSubmit={submit} noValidate>
           <fieldset className="transaction-type">

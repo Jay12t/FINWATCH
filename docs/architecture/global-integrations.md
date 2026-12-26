@@ -1,7 +1,7 @@
 # Global identity verification and account connections
 
-Milestone 1 (the country registry and mandatory country) is built. Milestones 2 to 4 below are a
-design: no code, provider or connection exists for them yet.
+Milestone 1 (the country registry and mandatory country) and the consent foundation are built.
+Milestones 2 to 4 below are a design. Interfaces exist for them, but no provider or connection does.
 
 ## Rules for every milestone
 
@@ -33,6 +33,36 @@ design: no code, provider or connection exists for them yet.
 - Country changes are data: update a row in a new migration, with no change to application code.
 - Kosovo is absent because ISO 3166-1 does not assign it a code.
 
+## Consent foundation (built, migration V11)
+
+`consent` records what a person agreed to and decides whether one provider operation may happen now.
+`providers` holds the interfaces. `providers` depends on `consent`, never the other way round.
+
+| Purpose | Scopes | Lasts |
+|---|---|---|
+| `IDENTITY_VERIFICATION` | `VERIFY_IDENTITY` | 7 days |
+| `FINANCIAL_DATA_ACCESS` | `READ_ACCOUNTS`, `READ_BALANCES`, `READ_TRANSACTIONS` | 90 days |
+
+The number of days is a cautious starting point, not a legal rule. No purpose allows moving money.
+
+- A consent is for one person, workspace, provider and purpose. Only one can be active at a time, and
+  changing it means revoking it and agreeing again.
+- It can be given only when the provider is enabled, has the right kind, and is offered in the person's
+  country. No provider is enabled, so today every request to give consent is refused.
+- The person must agree to the current privacy policy version, which is stored with the consent.
+  Older consents stay valid until they end when that version changes.
+- `ConsentAuthorizationService` reads the database for every operation. It checks the person,
+  membership, workspace, provider, country, purpose, scope, end date and revocation. The person and
+  workspace come from the session.
+- It returns an `AuthorizedAccess`, which only it can create and every provider method requires.
+  `ProviderGateway` is the way to call a provider and asks for a new one each time.
+- Revoking stops the next operation. One already running is not interrupted, so work with many steps
+  must check before each step.
+- Tests use provider rows in a throwaway database. There is no simulated provider.
+
+The Java code below is the original design. The interfaces in `providers` replace it where they differ:
+they leave out authorisation, refresh and disconnecting until a real provider shows what is needed.
+
 ## Milestone 2: identity verification
 
 A new `verification` module with the usual `api`, `application`, `domain` and `infrastructure` layers.
@@ -52,7 +82,7 @@ public interface IdentityVerificationProvider {
 - `identity_verifications`: `NOT_STARTED`, `PENDING`, `MANUAL_REVIEW`, `VERIFIED`, `REJECTED`,
   `EXPIRED`. The V6 status check on `users` lacks two of these and must be widened, or replaced by
   this table.
-- `user_consents`: append-only, with purpose, policy version, granted and withdrawn times.
+- Consent is already recorded by the consent foundation above.
 - Changing country must expire a verification made for the previous one.
 - Availability must also check that an adapter for the provider is present in the application.
 - Webhooks: verify the signature over the raw body, reject old timestamps, store each event ID once.

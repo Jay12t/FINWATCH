@@ -152,7 +152,8 @@ class AccountDeletionIntegrationTest {
     void theLedgerIsStillAppendOnlyAfterADeletion() throws Exception {
         assertThat(delete(owner, PASSWORD, "")).isEqualTo(204);
 
-        for (String table : List.of("ledger_entries", "ledger_audit_events", "financial_transactions")) {
+        for (String table : List.of("ledger_entries", "ledger_audit_events", "financial_transactions",
+                "consent_events", "consent_scopes", "consents")) {
             // Several tries, because the pool may hand out the connection that ran the deletion.
             for (int attempt = 0; attempt < 12; attempt++) {
                 assertThatThrownBy(() -> jdbcTemplate.update(
@@ -210,6 +211,25 @@ class AccountDeletionIntegrationTest {
                 .isEqualTo(204);
         assertThat(send(principal, post("/api/v1/auth/security-question"),
                 "{\"questionId\":\"first_pet\",\"answer\":\"Rex the dog\"}").getStatus()).isEqualTo(204);
+        jdbcTemplate.update("INSERT IGNORE INTO integration_providers (code, name, kind) "
+                + "VALUES ('test-only', 'Test only', 'FINANCIAL_DATA')");
+        jdbcTemplate.update("INSERT INTO investment_holdings (id, tenant_id, kind, symbol, code, name, quantity, "
+                        + "currency) VALUES (?, ?, 'CRYPTO', 'bitcoin', 'BTC', 'Bitcoin', 1, 'USD')",
+                bytes(UUID.randomUUID()), bytes(principal.tenantId()));
+        jdbcTemplate.update("INSERT INTO passkeys (id, user_id, credential_id, public_key, attestation_object, "
+                        + "signature_count, transports, backup_eligible, backup_state, name) "
+                        + "VALUES (?, ?, ?, 'k', 'a', 0, '', FALSE, FALSE, 'Phone')",
+                bytes(UUID.randomUUID()), bytes(principal.userId()), bytes(UUID.randomUUID()));
+        byte[] consent = bytes(UUID.randomUUID());
+        jdbcTemplate.update("INSERT INTO consents (id, tenant_id, user_id, provider_code, purpose, policy_version, "
+                        + "expires_at) VALUES (?, ?, ?, 'test-only', 'FINANCIAL_DATA_ACCESS', 'v1', "
+                        + "CURRENT_TIMESTAMP(6) + INTERVAL 1 DAY)",
+                consent, bytes(principal.tenantId()), bytes(principal.userId()));
+        jdbcTemplate.update("INSERT INTO consent_scopes (tenant_id, consent_id, scope) VALUES (?, ?, 'READ_ACCOUNTS')",
+                bytes(principal.tenantId()), consent);
+        jdbcTemplate.update("INSERT INTO consent_events (id, tenant_id, consent_id, actor_id, event_type, details) "
+                        + "VALUES (?, ?, ?, ?, 'GRANTED', '{}')",
+                bytes(UUID.randomUUID()), bytes(principal.tenantId()), consent, bytes(principal.userId()));
         for (String table : List.of("email_verification_tokens", "password_reset_tokens")) {
             jdbcTemplate.update("INSERT INTO " + table + " (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, NOW(6))",
                     bytes(UUID.randomUUID()), bytes(principal.userId()),

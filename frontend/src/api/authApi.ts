@@ -19,7 +19,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function parseCurrentUser(value: unknown): CurrentUser {
+export function parseCurrentUser(value: unknown): CurrentUser {
   if (!isRecord(value)
     || typeof value.id !== "string"
     || typeof value.tenantId !== "string"
@@ -125,6 +125,14 @@ export function resetPassword(
   return apiJson<void>("/api/v1/auth/password-reset", {
     method: "POST",
     body: JSON.stringify({ token, newPassword, securityAnswer }),
+  });
+}
+
+/** Keeps this device signed in and signs out every other one. */
+export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  return apiJson<void>("/api/v1/auth/password-change", {
+    method: "POST",
+    body: JSON.stringify({ currentPassword, newPassword }),
   });
 }
 

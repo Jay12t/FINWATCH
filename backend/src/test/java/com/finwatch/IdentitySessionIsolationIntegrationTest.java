@@ -158,6 +158,73 @@ class IdentitySessionIsolationIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void changingThePasswordKeepsThisSessionAndEndsTheOthers() throws Exception {
+        Map<String, String> verificationCodes = new ConcurrentHashMap<>();
+        doAnswer(invocation -> {
+            verificationCodes.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(emailDelivery).sendVerification(anyString(), anyString());
+        String email = "change-" + UUID.randomUUID() + "@example.test";
+        registerAndVerify(email, "Change Test", verificationCodes);
+        MockHttpSession here = login(email);
+        MockHttpSession elsewhere = login(email);
+
+        assertThat(changePassword(here, "not-my-password-1", "a-brand-new-password")).isEqualTo(400);
+        assertThat(changePassword(here, "correct-horse-battery", "short")).isEqualTo(400);
+        assertThat(changePassword(here, "correct-horse-battery", "correct-horse-battery")).isEqualTo(400);
+        assertThat(changePassword(here, "correct-horse-battery", "p".repeat(73))).isEqualTo(400);
+        assertThat(currentUser(elsewhere).path("email").asText()).isEqualTo(email);
+
+        assertThat(changePassword(here, "correct-horse-battery", "a-brand-new-password")).isEqualTo(204);
+
+        assertThat(currentUser(here).path("email").asText()).isEqualTo(email);
+        mockMvc.perform(get("/api/v1/auth/me").session(elsewhere)).andExpect(status().isUnauthorized());
+        assertThat(signInStatus(email, "correct-horse-battery")).isEqualTo(401);
+        assertThat(signInStatus(email, "a-brand-new-password")).isEqualTo(200);
+    }
+
+    @Test
+    void passwordChangeNeedsASessionAndACsrfTokenAndLimitsGuesses() throws Exception {
+        String body = "{\"currentPassword\":\"wrong-password-1\",\"newPassword\":\"a-brand-new-password\"}";
+        mockMvc.perform(post("/api/v1/auth/password-change").with(csrf()).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+
+        Map<String, String> verificationCodes = new ConcurrentHashMap<>();
+        doAnswer(invocation -> {
+            verificationCodes.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(emailDelivery).sendVerification(anyString(), anyString());
+        String email = "guess-" + UUID.randomUUID() + "@example.test";
+        registerAndVerify(email, "Guess Test", verificationCodes);
+        MockHttpSession session = login(email);
+        mockMvc.perform(post("/api/v1/auth/password-change").session(session)
+                        .contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(changePassword(session, "wrong-password-1", "a-brand-new-password")).isEqualTo(400);
+        }
+        assertThat(changePassword(session, "correct-horse-battery", "a-brand-new-password")).isEqualTo(429);
+    }
+
+    private int changePassword(MockHttpSession session, String current, String next) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/password-change")
+                        .session(session)
+                        .with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("currentPassword", current, "newPassword", next))))
+                .andReturn().getResponse().getStatus();
+    }
+
+    private int signInStatus(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login")
+                        .with(csrf())
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+                .andReturn().getResponse().getStatus();
+    }
+
     private void registerAndVerify(
             String email,
             String displayName,

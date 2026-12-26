@@ -54,6 +54,7 @@ export function SavingsGoalForm({ accounts, goal, onClose, onSaved }: SavingsGoa
 
   return (
     <FormDialog
+      page
       eyebrow={goal ? "GOAL DETAILS" : "NEW GOAL"}
       onClose={onClose}
       onSubmit={save}

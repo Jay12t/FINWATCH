@@ -19,6 +19,17 @@ public interface DashboardRepository {
     /** Largest first. */
     List<CategorySpending> spendingByCategory(UUID tenantId, LocalDate from, LocalDate to);
 
+    /**
+     * What each event did to the total of tracked accounts, oldest first. A transfer between two of them
+     * cancels out. An opening balance, with its later corrections, counts from the account's first record,
+     * because it is what the person held before anything else happened.
+     */
+    List<BalanceChange> balanceChanges(UUID tenantId, LocalDate from);
+
+    /** @param opening whether this is money an account started with */
+    record BalanceChange(String currency, LocalDate day, BigDecimal amount, boolean opening) {
+    }
+
     record DailyFlow(String currency, LocalDate day, BigDecimal income, BigDecimal expenses) {
     }
 

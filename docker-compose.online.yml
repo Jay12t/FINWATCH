@@ -1,0 +1,82 @@
+# FINWATCH on a public server. See docs/development/going-online.md.
+# docker-compose.yml is for a developer's own computer and must not be put online.
+name: finwatch-online
+
+services:
+  mysql:
+    image: mysql:8.4
+    command: --log-bin-trust-function-creators=1
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: finwatch
+      MYSQL_USER: finwatch
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # Over the network, because the first start briefly runs a private server that only answers locally.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/finwatch
+      SPRING_DATASOURCE_USERNAME: finwatch
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      FINWATCH_EMAIL_SMTP_ENABLED: "true"
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-STARTTLS}
+      SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD}
+      FINWATCH_EMAIL_FROM: ${FINWATCH_EMAIL_FROM:-${SMTP_USERNAME}}
+      FINWATCH_INSTAGRAM_URL: ${FINWATCH_INSTAGRAM_URL:-}
+      FINWATCH_TELEGRAM_URL: ${FINWATCH_TELEGRAM_URL:-}
+      FINWATCH_CONTACT_EMAIL: ${FINWATCH_CONTACT_EMAIL:-}
+      FRONTEND_ORIGINS: ${SITE_URL:?Set SITE_URL}
+      FRONTEND_URL: ${SITE_URL}
+      SESSION_COOKIE_SECURE: "true"
+      # Reads the visitor's address from the web service, so sign-in limits apply to each visitor.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.online
+    restart: unless-stopped
+    environment:
+      SITE_LISTEN: ${SITE_LISTEN:-${SITE_URL}}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - web_certificates:/data
+    depends_on:
+      - backend
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+    entrypoint: ["bash", "/backup.sh"]
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+  web_certificates:

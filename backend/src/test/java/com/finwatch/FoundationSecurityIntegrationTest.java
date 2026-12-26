@@ -68,6 +68,15 @@ class FoundationSecurityIntegrationTest {
     @MockBean
     private com.finwatch.country.application.CountryRepository countryRepository;
 
+    @MockBean
+    private com.finwatch.investment.application.HoldingRepository holdingRepository;
+
+    @MockBean
+    private com.finwatch.identity.infrastructure.JdbcPasskeyRepository passkeyRepository;
+
+    @MockBean
+    private com.finwatch.consent.application.ConsentRepository consentRepository;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -121,6 +130,32 @@ class FoundationSecurityIntegrationTest {
     }
 
     @Test
+    void wrongPasswordsAreLimitedForEachPersonAndAddress() throws Exception {
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            assertThat(signInStatus("guess@example.test", "192.0.2.1")).isEqualTo(401);
+        }
+        assertThat(signInStatus("guess@example.test", "192.0.2.1")).isEqualTo(429);
+        assertThat(signInStatus(" GUESS@example.test ".trim(), "192.0.2.1")).isEqualTo(429);
+        assertThat(signInStatus("guess@example.test", "192.0.2.2")).isEqualTo(401);
+        assertThat(signInStatus("other@example.test", "192.0.2.1")).isEqualTo(401);
+    }
+
+    private int signInStatus(String email, String address) throws Exception {
+        var csrf = mockMvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse();
+        return mockMvc.perform(post("/api/v1/auth/login")
+                        .cookie(csrf.getCookie("XSRF-TOKEN"))
+                        .header("X-XSRF-TOKEN", objectMapper.readTree(csrf.getContentAsString()).path("token").asText())
+                        .with(request -> {
+                            request.setRemoteAddr(address);
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("email", email, "password", "not-the-password"))))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
     void registrationRequiresACountryFromTheRegistry() throws Exception {
         assertThat(registrationStatus("twelve-chars", null)).isEqualTo(400);
         assertThat(registrationStatus("twelve-chars", "")).isEqualTo(400);
@@ -156,6 +191,16 @@ class FoundationSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void theSessionCookieIsProtected(
+            @Autowired org.springframework.boot.autoconfigure.web.ServerProperties server) {
+        var cookie = server.getServlet().getSession().getCookie();
+        assertThat(cookie.getSecure()).isTrue();
+        assertThat(cookie.getHttpOnly()).isTrue();
+        assertThat(cookie.getSameSite())
+                .isEqualTo(org.springframework.boot.web.server.Cookie.SameSite.LAX);
     }
 
     @Test

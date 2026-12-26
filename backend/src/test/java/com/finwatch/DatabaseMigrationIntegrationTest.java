@@ -44,6 +44,7 @@ class DatabaseMigrationIntegrationTest {
                         + "'ledger_accounts', 'transaction_categories', 'financial_transactions', "
                         + "'ledger_entries', 'ledger_audit_events', "
                         + "'email_verification_codes', 'user_security_questions', 'savings_goals', "
+                        + "'investment_holdings', 'country_institutions', 'passkeys', 'consents', 'consent_scopes', 'consent_events', "
                         + "'countries', 'country_identity_documents', 'integration_providers', "
                         + "'country_integration_providers', 'identity_audit_events')",
                 Integer.class);
@@ -73,12 +74,12 @@ class DatabaseMigrationIntegrationTest {
                                 + "AND table_name = 'v_ledger_balance_reconciliation'",
                         Integer.class);
 
-        assertThat(requiredTableCount).isEqualTo(19);
+        assertThat(requiredTableCount).isEqualTo(25);
         assertThat(credentialVersionColumnCount).isEqualTo(1);
         assertThat(accountClassColumnCount).isEqualTo(1);
         assertThat(balancePrecision).isEqualTo(24);
         assertThat(balanceScale).isEqualTo(8);
         assertThat(reconciliationViewCount).isEqualTo(1);
-        assertThat(flyway.info().applied()).hasSize(10);
+        assertThat(flyway.info().applied()).hasSize(14);
     }
 }

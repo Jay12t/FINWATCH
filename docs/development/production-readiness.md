@@ -85,10 +85,11 @@ This is a review of the project by its developers, not an independent security t
 - **Partly built:** only sign-in and email requests are limited.
 - **Missing:** limits for other requests, automatic tests and dependency checks on each change, and an
   independent security test. Containers run as the root user.
-- **Outdated:** Spring Boot 3.5.9 is behind the last free release of its line, 3.5.16, and free support
-  for 3.5 has reportedly ended. `npm audit` reports 3 packages with known problems, 2 of them critical:
-  `vite` 7.2.2 and `vitest` 4.0.8. Both are development tools, and fixed minor versions exist. The Vite
-  problems matter now, because the development server is open to the local network.
+- **Updated on 26 December 2026:** Vite 7.3.8, Vitest 4.1.12 and Spring Boot 3.5.16, with newer Tomcat,
+  Jackson, Log4j and Commons Lang than Spring Boot brings. `npm audit` finds nothing.
+- **Outdated:** the [OSV database](https://osv.dev) still lists 9 problems in the Spring 3.5 line. Its fixes are
+  only in Spring Boot 4. Most are in features FINWATCH does not use, such as server-sent events, XSLT pages and
+  Spring Boot's own request matchers. The rest still make step 3 worth doing before the public launch.
 
 ### 9. Privacy and regulation
 
@@ -114,7 +115,7 @@ Each step should be finished and tested before the ones that depend on it.
 
 | # | Work | Depends on | How it is tested |
 |---|---|---|---|
-| 1 | Update Vite, Vitest and Spring Boot to 3.5.16 | Nothing | All tests, a build, `npm audit` clean |
+| 1 | Update Vite, Vitest and Spring Boot to 3.5.16 (done) | Nothing | All tests, a build, `npm audit` clean |
 | 2 | Run tests and dependency checks on every change | 1 | A deliberate failure is stopped |
 | 3 | Move to a Spring Boot line with free support | 2 | All tests, sign-in and migration checks on a copy of real data |
 | 4 | Record sign-ins, failures and password changes | Nothing | Integration tests; no passwords or codes in the records |

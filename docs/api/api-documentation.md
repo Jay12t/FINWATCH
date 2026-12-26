@@ -149,9 +149,28 @@ All need a session. People see and change only their own consents.
 | `POST /consents` | Give consent, using `providerCode`, `purpose`, `scopes` and `policyVersion` |
 | `POST /consents/{consentId}/revocation` | Revoke it. Repeating this changes nothing |
 
-No provider is available yet, so `POST /consents` is refused with `409`. It also gives `409` when the
+Connecting an institution records its own consent. No provider is available yet, so `POST /consents` is refused with `409`. It also gives `409` when the
 policy version is out of date or an active consent already exists, and `400` when a scope does not
 belong to the purpose. Consent times are UTC and have no time zone in the text.
+
+### Connections
+
+All need a session, except notifications. People see and change only their own connections.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /connections/institutions` | Institutions in your country, the real status of each, and what can be asked for |
+| `GET /connections` | Your connections, their accounts, last update and last problem |
+| `POST /connections` | Give consent with `institutionCode`, `scopes` and `policyVersion`. Returns the institution's page to open |
+| `POST /connections/authorization` | Finish with the `state`, `code` and `issuer` the institution sent back |
+| `PUT /connections/{id}/accounts` | Choose the accounts to follow, using `accountIds` |
+| `POST /connections/{id}/update` | Read again. Does nothing within a minute of the last time |
+| `DELETE /connections/{id}` | Disconnect, end the consent and delete the tokens |
+| `POST /provider-notifications/{provider}` | For providers only: `204` when the signature is genuine, otherwise `401` |
+
+Only an institution with status `ACTIVE` can be connected. None is today, so `POST /connections` gives `409`.
+A problem at the provider during an update is not an error: the answer is `200` with `lastError` set.
+`permissionEndsAt` is UTC without a time zone in the text; the other times end in `Z`.
 
 ### Totals
 
@@ -194,4 +213,5 @@ from the security layer may have no `detail`.
 | `404` | Not found, or it belongs to someone else |
 | `409` | Refused in the current state, such as not enough money or a reused key |
 | `429` | Too many sign-in attempts or emails were requested |
+| `502` | An institution did not answer properly while connecting |
 | `503` | Email is not set up, or could not be sent |

@@ -77,6 +77,9 @@ class FoundationSecurityIntegrationTest {
     @MockBean
     private com.finwatch.consent.application.ConsentRepository consentRepository;
 
+    @MockBean
+    private com.finwatch.connection.infrastructure.JdbcConnectionRepository connectionRepository;
+
     @Autowired
     private MockMvc mockMvc;
 

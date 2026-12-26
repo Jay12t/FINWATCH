@@ -230,6 +230,20 @@ class AccountDeletionIntegrationTest {
         jdbcTemplate.update("INSERT INTO consent_events (id, tenant_id, consent_id, actor_id, event_type, details) "
                         + "VALUES (?, ?, ?, ?, 'GRANTED', '{}')",
                 bytes(UUID.randomUUID()), bytes(principal.tenantId()), consent, bytes(principal.userId()));
+        byte[] connection = bytes(UUID.randomUUID());
+        jdbcTemplate.update("INSERT INTO provider_connections (id, tenant_id, user_id, consent_id, provider_code, "
+                        + "country_code, institution_code) VALUES (?, ?, ?, ?, 'test-only', 'GH', 'gcb-bank')",
+                connection, bytes(principal.tenantId()), bytes(principal.userId()), consent);
+        jdbcTemplate.update("INSERT INTO provider_connection_secrets (tenant_id, connection_id, sealed_grant) "
+                + "VALUES (?, ?, 'x:')", bytes(principal.tenantId()), connection);
+        jdbcTemplate.update("INSERT INTO provider_authorization_attempts (state_hash, tenant_id, connection_id, "
+                        + "sealed_verifier, expires_at) VALUES (?, ?, ?, 'x:', NOW(6))",
+                java.util.Arrays.copyOf(bytes(UUID.randomUUID()), 32), bytes(principal.tenantId()), connection);
+        jdbcTemplate.update("INSERT INTO linked_accounts (id, tenant_id, connection_id, sealed_provider_id, name, "
+                        + "account_type, currency, financial_account_id) VALUES (?, ?, ?, 'x:', 'Bank', 'BANK', 'GHS', ?)",
+                bytes(UUID.randomUUID()), bytes(principal.tenantId()), connection, bytes(UUID.fromString(account)));
+        jdbcTemplate.update("INSERT INTO provider_connection_events (id, tenant_id, connection_id, event_type, details) "
+                + "VALUES (?, ?, ?, 'STARTED', '{}')", bytes(UUID.randomUUID()), bytes(principal.tenantId()), connection);
         for (String table : List.of("email_verification_tokens", "password_reset_tokens")) {
             jdbcTemplate.update("INSERT INTO " + table + " (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, NOW(6))",
                     bytes(UUID.randomUUID()), bytes(principal.userId()),

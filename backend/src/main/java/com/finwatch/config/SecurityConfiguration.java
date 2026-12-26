@@ -99,7 +99,10 @@ public class SecurityConfiguration {
             CredentialVersionFilter credentialVersionFilter) throws Exception {
         return http
                 .cors(Customizer.withDefaults())
-                .csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()))
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        // Providers have no session. Their signature is checked instead.
+                        .ignoringRequestMatchers("/api/v1/provider-notifications/*"))
                 .authenticationProvider(authenticationProvider)
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .sessionManagement(session -> session
@@ -135,7 +138,8 @@ public class SecurityConfiguration {
                                 "/api/v1/auth/verification-resend",
                                 "/api/v1/auth/password-recovery",
                                 "/api/v1/auth/password-reset",
-                                "/api/v1/auth/password-reset/challenge")
+                                "/api/v1/auth/password-reset/challenge",
+                                "/api/v1/provider-notifications/*")
                         .permitAll()
                         .requestMatchers("/api/v1/**")
                         .authenticated()

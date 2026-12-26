@@ -100,7 +100,7 @@ class PopulatedLedgerMigrationIntegrationTest {
         assertThat(openingTransactions).isEqualTo(2);
         assertThat(reconciliationDifferences).isZero();
         assertThat(migrationActorCount).isEqualTo(2);
-        assertThat(full.info().applied()).hasSize(14);
+        assertThat(full.info().applied()).hasSize(15);
     }
 
     private static void insertV4Account(

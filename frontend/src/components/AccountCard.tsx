@@ -6,12 +6,11 @@ import { formatMoney } from "../utils/money";
 import { Icon } from "./Icon";
 
 /**
- * What an authorised provider reported about an account. Nothing supplies this yet, so every card
- * is currently a manual one. The ledger balance always comes from the account itself.
+ * What an authorised provider reported about an account. A card without it is a manual one.
+ * The ledger balance always comes from the account itself.
  */
 export interface AccountConnection {
   status: "CONNECTED" | "SYNC_FAILED" | "EXPIRED" | "DISCONNECTED";
-  /** The holder's name as the provider reports it. */
   holderName: string;
   /** ISO 8601 with a time zone, or null when no synchronisation has succeeded. */
   lastSyncedAt: string | null;
@@ -29,7 +28,7 @@ interface AccountCardProps {
 
 const staleAfterHours = 24;
 
-const connectionLabels: Record<AccountConnection["status"], string> = {
+export const connectionLabels: Record<AccountConnection["status"], string> = {
   CONNECTED: "Connected",
   SYNC_FAILED: "Update failed",
   EXPIRED: "Permission expired",

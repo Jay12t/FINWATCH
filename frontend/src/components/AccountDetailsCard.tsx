@@ -4,18 +4,19 @@ import { useEffect, useState } from "react";
 import type { FinancialAccount } from "../api/accountApi";
 import { accountStatusLabels, accountTypeLabels } from "../utils/accountLabels";
 import { useHiddenBalance } from "../utils/hiddenBalances";
-import { AccountCardFace, maskedNumber } from "./AccountCard";
+import { AccountCardFace, connectionLabels, maskedNumber, type AccountConnection } from "./AccountCard";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
 interface AccountDetailsCardProps {
   account: FinancialAccount;
+  connection?: AccountConnection;
   holderName: string;
   onClose: () => void;
   onOpenTransactions: () => void;
 }
 
-export function AccountDetailsCard({ account, holderName, onClose, onOpenTransactions }: AccountDetailsCardProps) {
+export function AccountDetailsCard({ account, connection, holderName, onClose, onOpenTransactions }: AccountDetailsCardProps) {
   const [flipped, setFlipped] = useState(false);
   const [hidden, toggleHidden] = useHiddenBalance(account.id);
 
@@ -28,7 +29,7 @@ export function AccountDetailsCard({ account, holderName, onClose, onOpenTransac
   }, [onClose]);
 
   const facts = [
-    ["Managed by", "You, entered by hand"],
+    ["Managed by", connection ? `Connection · ${connectionLabels[connection.status]}` : "You, entered by hand"],
     ["Institution", account.providerName || "Not specified"],
     ["Account number", maskedNumber(account) ?? "Not added"],
     ["Account type", accountTypeLabels[account.type]],
@@ -70,7 +71,7 @@ export function AccountDetailsCard({ account, holderName, onClose, onOpenTransac
         >
           <span className="account-flip-inner">
             <span aria-hidden={flipped} className="account-flip-front">
-              <AccountCardFace account={account} hidden={hidden} holderName={holderName} />
+              <AccountCardFace account={account} connection={connection} hidden={hidden} holderName={holderName} />
             </span>
             <span aria-hidden={!flipped} className="account-flip-back">
               <span className="account-flip-back-heading">ACCOUNT INFORMATION</span>

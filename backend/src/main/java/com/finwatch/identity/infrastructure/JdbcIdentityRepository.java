@@ -19,6 +19,15 @@ public class JdbcIdentityRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /** A place is kept for a day for someone who has not confirmed their email yet. */
+    public int countPeople() {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE status <> 'PENDING_VERIFICATION' "
+                        + "OR created_at > CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY",
+                Integer.class);
+        return count == null ? 0 : count;
+    }
+
     public boolean emailExists(String email) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email);

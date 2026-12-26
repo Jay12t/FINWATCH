@@ -62,6 +62,12 @@ export function logout(): Promise<void> {
   return apiJson<void>("/api/v1/auth/logout", { method: "POST" });
 }
 
+export async function invitationRequired(): Promise<boolean> {
+  const answer = await apiJson<{ invitationRequired: boolean }>("/api/v1/auth/registration");
+  if (typeof answer?.invitationRequired !== "boolean") throw new ApiError(502, "FINWATCH returned an invalid response.");
+  return answer.invitationRequired;
+}
+
 export function register(
   displayName: string,
   email: string,
@@ -70,6 +76,7 @@ export function register(
   termsAccepted: boolean,
   privacyAccepted: boolean,
   countryCode: string,
+  inviteCode: string,
 ): Promise<AuthMessage> {
   return parseAuthMessage(apiJson<unknown>("/api/v1/auth/register", {
     method: "POST",
@@ -81,6 +88,7 @@ export function register(
       termsAccepted,
       privacyAccepted,
       countryCode,
+      ...(inviteCode ? { inviteCode } : {}),
     }),
   }));
 }

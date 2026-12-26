@@ -35,6 +35,14 @@ the account exists.
 Registering an email that already exists gives the same answer as a new one, and recovery does not
 say whether an address is known.
 
+## Invite-only sign-up
+
+- `FINWATCH_INVITE_CODE` sets one shared code that people need to join. It must have at least 10 characters.
+- The online setup does not start until a code, or the word `open`, is chosen.
+- A wrong code counts towards the limit for emails, so guessing stops after 20 tries an hour from one address.
+- `FINWATCH_MAX_PEOPLE` limits how many people can join. Only someone with the code learns that it is full, and
+  the answer is the same for an address that is already registered.
+
 ## Sign-in history
 
 Settings shows a person their sign-ins, wrong passwords, and password and passkey changes from the last 90 days.

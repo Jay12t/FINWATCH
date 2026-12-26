@@ -35,6 +35,11 @@ finwatch:
   passkeys:
     # The domain name passkeys belong to. Empty takes it from frontend-url. Changing it makes existing passkeys useless.
     domain: ${FINWATCH_PASSKEY_DOMAIN:}
+  registration:
+    # People need this code to join. Empty, or the word open, lets anyone join.
+    invite-code: ${FINWATCH_INVITE_CODE:}
+    # Nobody new can join once this many people have. 0 means no limit.
+    max-people: ${FINWATCH_MAX_PEOPLE:0}
   legal:
     terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-25}
     privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-26-2}

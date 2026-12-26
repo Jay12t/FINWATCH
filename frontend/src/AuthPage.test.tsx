@@ -19,9 +19,11 @@ function renderAuth(view: AuthView, token = "", email = "") {
 }
 
 /** Answers the country list itself, so each test's mock only sees the requests it is about. */
-function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>) {
+function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>, invitationRequired: boolean | null = false) {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input).endsWith("/api/v1/countries")
+    String(input).endsWith("/api/v1/auth/registration")
+      ? Promise.resolve(new Response(JSON.stringify({ invitationRequired }), { status: invitationRequired === null ? 500 : 200 }))
+      : String(input).endsWith("/api/v1/countries")
       ? Promise.resolve(new Response(JSON.stringify([
         { code: "GH", alpha3Code: "GHA", name: "Ghana", diallingCode: "+233", currencyCode: "GHS" },
       ])))
@@ -98,6 +100,40 @@ describe("authentication forms", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("Email delivery is not configured.");
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("asks for an invitation code only when one is needed", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"detail":"That invitation code is not right."}', { status: 400 }));
+    stubRegistrationFetch(fetchMock, true);
+    renderAuth("register");
+    const code = await screen.findByLabelText("Invitation code");
+    expect(screen.getByText(/small test/)).toBeTruthy();
+
+    await completeRegistrationForm();
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your invitation code.");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(code, { target: { value: " wrong-code-1 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("That invitation code is not right.")).toBeTruthy();
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).inviteCode).toBe("wrong-code-1");
+  });
+
+  it("does not mention invitations when anyone may join", async () => {
+    stubRegistrationFetch(vi.fn());
+    renderAuth("register");
+    await completeRegistrationForm();
+    expect(screen.queryByLabelText("Invitation code")).toBeNull();
+  });
+
+  it("still takes a code when it cannot tell whether one is needed", async () => {
+    stubRegistrationFetch(vi.fn(), null);
+    renderAuth("register");
+    await screen.findByLabelText("Invitation code");
+    expect(screen.getByText("Only if you were given one.")).toBeTruthy();
   });
 
   it("does not describe a rejected anonymous registration as an expired session", async () => {

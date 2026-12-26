@@ -126,7 +126,12 @@ public class SecurityConfiguration {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/countries", "/api/v1/activity")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/auth/csrf",
+                                "/api/v1/auth/registration",
+                                "/api/v1/countries",
+                                "/api/v1/activity")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,

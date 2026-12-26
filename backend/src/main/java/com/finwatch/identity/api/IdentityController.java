@@ -3,6 +3,7 @@ package com.finwatch.identity.api;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import com.finwatch.identity.application.AttemptLimiter;
 import com.finwatch.identity.application.IdentityService;
+import com.finwatch.identity.application.RegistrationGate;
 import com.finwatch.identity.application.SignInHistory;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
@@ -40,6 +41,7 @@ public class IdentityController {
     private final AuthenticationManager authenticationManager;
     private final SessionOpener sessions;
     private final SignInHistory history;
+    private final RegistrationGate gate;
     private final String termsVersion;
     private final String privacyVersion;
 
@@ -49,6 +51,7 @@ public class IdentityController {
             AuthenticationManager authenticationManager,
             SessionOpener sessions,
             SignInHistory history,
+            RegistrationGate gate,
             @Value("${finwatch.legal.terms-version}") String termsVersion,
             @Value("${finwatch.legal.privacy-version}") String privacyVersion) {
         this.identityService = identityService;
@@ -56,6 +59,7 @@ public class IdentityController {
         this.authenticationManager = authenticationManager;
         this.sessions = sessions;
         this.history = history;
+        this.gate = gate;
         this.termsVersion = termsVersion;
         this.privacyVersion = privacyVersion;
     }
@@ -65,11 +69,17 @@ public class IdentityController {
         return new CsrfResponse(csrfToken.getHeaderName(), csrfToken.getToken());
     }
 
+    @GetMapping("/registration")
+    public RegistrationResponse registration() {
+        return new RegistrationResponse(gate.invitationRequired());
+    }
+
     @PostMapping("/register")
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
     public MessageResponse register(
             @Valid @RequestBody RegisterRequest request, HttpServletRequest servletRequest) {
         limiter.beforeEmail(servletRequest.getRemoteAddr());
+        gate.check(request.inviteCode());
         identityService.register(
                 request.email(),
                 request.displayName(),
@@ -205,7 +215,11 @@ public class IdentityController {
             @jakarta.validation.constraints.Past LocalDate dateOfBirth,
             boolean termsAccepted,
             boolean privacyAccepted,
-            @NotBlank @Size(min = 2, max = 2) String countryCode) {
+            @NotBlank @Size(min = 2, max = 2) String countryCode,
+            @Size(max = 100) String inviteCode) {
+    }
+
+    public record RegistrationResponse(boolean invitationRequired) {
     }
 
     public record LoginRequest(

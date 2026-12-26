@@ -70,6 +70,7 @@ open it, because it is not on the internet yet.
 | Feature | Status | Notes |
 |---|---|---|
 | Registration, email verification, sign-in | Working | Needs an email (SMTP) account; people must be 18 or older |
+| Invite-only sign-up | Working | Off unless an invitation code is set; can limit how many people join |
 | Passkeys (Face ID, Touch ID, Windows Hello) | Working | Needs an `https` address, or `localhost` on this computer |
 | Sign-in history | Working | Time and kind of device for 90 days; no address or location is kept |
 | Password recovery and optional security question | Working | Needs SMTP |

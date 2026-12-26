@@ -102,6 +102,13 @@ class FoundationSecurityIntegrationTest {
     }
 
     @Test
+    void anyoneMayAskWhetherAnInvitationIsNeeded() throws Exception {
+        String answer = mockMvc.perform(get("/api/v1/auth/registration"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(answer).isEqualTo("{\"invitationRequired\":false}");
+    }
+
+    @Test
     void csrfBootstrapIsPublic() throws Exception {
         var result = mockMvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk());

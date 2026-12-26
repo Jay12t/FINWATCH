@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   getPasswordResetChallenge,
+  invitationRequired,
   login,
   register,
   resendVerification,
@@ -90,6 +91,9 @@ export function AuthPage({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [countryCode, setCountryCode] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  /** "unknown" also shows the field, so that a failed check cannot lock out someone who has a code. */
+  const [invitation, setInvitation] = useState<"checking" | "needed" | "not-needed" | "unknown">("checking");
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [securityAnswer, setSecurityAnswer] = useState("");
@@ -124,6 +128,22 @@ export function AuthPage({
     };
   }, [token, view]);
 
+  useEffect(() => {
+    if (view !== "register") return;
+    let active = true;
+    invitationRequired().then(
+      (needed) => {
+        if (active) setInvitation(needed ? "needed" : "not-needed");
+      },
+      () => {
+        if (active) setInvitation("unknown");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [view]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -136,6 +156,10 @@ export function AuthPage({
     }
     if ((view === "register" || view === "reset-password") && !withinPasswordByteLimit(password)) {
       setError("Password must not exceed 72 UTF-8 bytes.");
+      return;
+    }
+    if (view === "register" && invitation === "needed" && !inviteCode.trim()) {
+      setError("Enter your invitation code.");
       return;
     }
     if (view === "register" && !displayName.trim()) {
@@ -198,6 +222,7 @@ export function AuthPage({
           consentAccepted,
           consentAccepted,
           countryCode,
+          inviteCode.trim(),
         );
         setPassword("");
         setConfirmPassword("");
@@ -274,6 +299,25 @@ export function AuthPage({
           ) : (
             <form className="auth-form" onSubmit={submit} noValidate>
               {notice && <p className="auth-inline-notice" role="status">{notice}</p>}
+              {view === "register" && invitation === "needed" && (
+                <p className="auth-inline-notice">
+                  FINWATCH is in a small test, so you need an invitation. Things may change or break: keep your
+                  own copy of anything important.
+                </p>
+              )}
+              {view === "register" && (invitation === "needed" || invitation === "unknown") && (
+                <TextField
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  hint={invitation === "needed" ? "From the person who invited you." : "Only if you were given one."}
+                  id="invite-code"
+                  label="Invitation code"
+                  maxLength={100}
+                  onChange={(event) => setInviteCode(event.target.value)}
+                  required={invitation === "needed"}
+                  value={inviteCode}
+                />
+              )}
               {view === "register" && (
                 <TextField
                   autoComplete="name"

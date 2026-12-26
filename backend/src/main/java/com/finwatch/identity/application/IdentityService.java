@@ -79,7 +79,7 @@ public class IdentityService {
             String suppliedCountryCode,
             String termsVersion,
             String privacyVersion) {
-        validatePassword(password);
+        validatePassword(password, displayName, suppliedEmail);
         validateRegistrationEligibility(dateOfBirth, termsAccepted, privacyAccepted);
         String countryCode = countries.requireSelectable(suppliedCountryCode);
         EmailDelivery mailer = requireEmailDelivery();
@@ -317,10 +317,14 @@ public class IdentityService {
         }
     }
 
-    private static void validatePassword(String password) {
+    private static void validatePassword(String password, String... personal) {
         if (password.getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes");
+        }
+        if (CommonPasswords.isTooEasy(password, personal)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "That password is too easy to guess. Try a few words together, such as a short phrase.");
         }
     }
 

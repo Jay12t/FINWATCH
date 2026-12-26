@@ -21,7 +21,7 @@ export function ChangePasswordDialog({ onClose, onChanged }: { onClose: () => vo
       title="Change your password"
       validate={() => {
         if (!current) return "Enter your current password.";
-        if (next.length < 12) return "Use at least 12 characters for the new password.";
+        if (next.length < 8) return "Use at least 8 characters for the new password.";
         if (!withinPasswordByteLimit(next)) return "The new password is too long.";
         if (next === current) return "Choose a password that is different from the current one.";
         return next === repeated ? null : "The new passwords do not match.";
@@ -40,7 +40,7 @@ export function ChangePasswordDialog({ onClose, onChanged }: { onClose: () => vo
       <div className="transaction-form-wide">
         <TextField
           autoComplete="new-password"
-          hint="At least 12 characters. Your other devices will be signed out."
+          hint="At least 8 characters. Your other devices will be signed out."
           id="new-password"
           label="New password"
           onChange={(event) => setNext(event.target.value)}

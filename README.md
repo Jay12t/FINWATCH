@@ -70,6 +70,7 @@ open it, because it is not on the internet yet.
 | Feature | Status | Notes |
 |---|---|---|
 | Registration, email verification, sign-in | Working | Needs an email (SMTP) account; people must be 18 or older |
+| Invite-only sign-up | Working | Off unless an invitation code is set; can limit how many people join |
 | Passkeys (Face ID, Touch ID, Windows Hello) | Working | Needs an `https` address, or `localhost` on this computer |
 | Sign-in history | Working | Time and kind of device for 90 days; no address or location is kept |
 | Password recovery and optional security question | Working | Needs SMTP |
@@ -260,7 +261,7 @@ FINWATCH/
 
 - FINWATCH never asks for bank passwords, PINs or one-time codes, and keeps at most the last four
   digits of an account number.
-- Passwords need at least 12 characters and are stored as BCrypt hashes.
+- Passwords need at least 8 characters, common ones are refused, and they are stored as BCrypt hashes.
 - Sign-in uses a server-side session in an HttpOnly cookie, and every change needs a CSRF token.
 - Each person's records are kept apart by a workspace ID taken from the session, never from the request.
 - Secrets belong in `.env` locally and in a managed secret store in production.

@@ -85,7 +85,9 @@ export function ConnectDialog({
   if (!open || !institution) {
     const wanted = search.trim().toLowerCase();
     const shown = (institutions ?? []).filter((item) => item.name.toLowerCase().includes(wanted));
-    const none = institutions !== null && !institutions.some((item) => item.status === "ACTIVE");
+    if (institutions && !institutions.some((item) => item.status === "ACTIVE")) {
+      return <ComingSoon institutions={institutions} {...{ onAddByHand, onClose, onImportStatement }} />;
+    }
     return (
       <FormDialog
         eyebrow="CONNECT"
@@ -100,12 +102,6 @@ export function ConnectDialog({
           {loadError ? <p className="form-error-message" role="alert">{loadError}</p>
             : !institutions ? <Loading label="Loading institutions…" /> : (
               <>
-                {none && (
-                  <p className="connect-note">
-                    None of these can be connected yet. You can still see where each one stands, add an account by
-                    hand, or import a statement.
-                  </p>
-                )}
                 <TextField
                   autoComplete="off"
                   id="connect-search"
@@ -201,6 +197,73 @@ export function ConnectDialog({
           <li>The permission ends after {terms?.lifetimeDays} days, or as soon as you disconnect.</li>
           <li>By continuing you agree to this use of your data under the <a href="/privacy" target="_blank">privacy policy</a>.</li>
         </ul>
+      </div>
+    </FormDialog>
+  );
+}
+
+/** Shown while no institution works: what connecting will do, and how to bring records in today. */
+function ComingSoon({ institutions, onAddByHand, onClose, onImportStatement }: {
+  institutions: ConnectableInstitution[];
+} & Pick<ConnectDialogProps, "onAddByHand" | "onClose" | "onImportStatement">) {
+  return (
+    <FormDialog
+      eyebrow="COMING SOON"
+      onClose={onClose}
+      onSubmit={async () => onImportStatement()}
+      page
+      submitLabel="Import a statement"
+      title="Connect a bank or mobile money"
+      validate={() => null}
+    >
+      <div className="connect-step connect-about transaction-form-wide">
+        <p className="connect-lead">You cannot connect one yet. Here is what you can do today, and what is coming.</p>
+        <section>
+          <h3>Bring your records in now</h3>
+          <ol>
+            <li>Add your bank or mobile money account by hand, with its balance.</li>
+            <li>Download a statement from your bank or mobile money provider, as a PDF, Excel or CSV file.</li>
+            <li>In Transactions, tap Import statement and choose the file. You check every line before it is saved.</li>
+          </ol>
+          <Button onClick={onAddByHand} type="button" variant="secondary">
+            <Icon name="plus" size={17} /> Add an account by hand
+          </Button>
+        </section>
+        <section>
+          <h3>What connecting will do</h3>
+          <ul>
+            <li>Bring in your balances and transactions for you, so you type less.</li>
+            <li>Show each connected account beside the ones you added yourself.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>What FINWATCH will be able to see</h3>
+          <ul>{permissions.map(([permission, name, detail]) => (
+            <li key={permission}><strong>{name}.</strong> {detail}</li>
+          ))}</ul>
+        </section>
+        <section>
+          <h3>How you stay in control</h3>
+          <ul>
+            <li>You will approve it on your bank or provider’s own page, and choose which accounts to share.</li>
+            <li>FINWATCH will never ask for your bank password, PIN or one-time code.</li>
+            <li>It will only read. It will not be able to move your money.</li>
+            <li>You will be able to disconnect at any time.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Why it is not ready</h3>
+          <p>
+            Each bank and mobile money provider has to agree and give FINWATCH safe access first. That has not
+            happened yet, so there is no date to promise.
+          </p>
+        </section>
+        <details>
+          <summary>Where each one stands</summary>
+          <ul className="connect-standing">{institutions.map((item) => (
+            <li key={item.code}><span>{item.name}</span><StatusBadge status={item.status} /></li>
+          ))}</ul>
+        </details>
       </div>
     </FormDialog>
   );

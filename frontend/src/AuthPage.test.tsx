@@ -19,9 +19,11 @@ function renderAuth(view: AuthView, token = "", email = "") {
 }
 
 /** Answers the country list itself, so each test's mock only sees the requests it is about. */
-function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>) {
+function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>, invitationRequired: boolean | null = false) {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input).endsWith("/api/v1/countries")
+    String(input).endsWith("/api/v1/auth/registration")
+      ? Promise.resolve(new Response(JSON.stringify({ invitationRequired }), { status: invitationRequired === null ? 500 : 200 }))
+      : String(input).endsWith("/api/v1/countries")
       ? Promise.resolve(new Response(JSON.stringify([
         { code: "GH", alpha3Code: "GHA", name: "Ghana", diallingCode: "+233", currencyCode: "GHS" },
       ])))
@@ -31,16 +33,29 @@ function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>) {
 async function completeRegistrationForm() {
   await screen.findByRole("option", { name: "Ghana" });
   fireEvent.change(screen.getByLabelText("Country of residence"), { target: { value: "GH" } });
-  fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Example" } });
+  fireEvent.change(screen.getByLabelText("First name"), { target: { value: " Taylor " } });
+  fireEvent.change(screen.getByLabelText("Surname"), { target: { value: "Example" } });
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "taylor@example.test" } });
   fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1990-01-01" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-secure-passphrase-9" } });
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "a-secure-passphrase-9" } });
+  agreeToPolicies();
+}
+
+function agreeToPolicies() {
   fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "I agree" }));
+}
+
+/** The test browser has no layout, so the length of the text is set by hand. */
+function setTextLength(scrollHeight: number, clientHeight: number) {
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(scrollHeight);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(clientHeight);
 }
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -98,6 +113,55 @@ describe("authentication forms", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("Email delivery is not configured.");
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("asks for an invitation code only when one is needed", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('{"headerName":"X-CSRF-TOKEN","token":"csrf"}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"detail":"That invitation code is not right."}', { status: 400 }));
+    stubRegistrationFetch(fetchMock, true);
+    renderAuth("register");
+    const code = await screen.findByLabelText("Invitation code");
+    expect(screen.getByText(/small test/)).toBeTruthy();
+
+    await completeRegistrationForm();
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your invitation code.");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(code, { target: { value: " wrong-code-1 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("That invitation code is not right.")).toBeTruthy();
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).displayName).toBe("Taylor Example");
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).inviteCode).toBe("wrong-code-1");
+  });
+
+  it("needs both a first name and a surname", async () => {
+    const fetchMock = vi.fn();
+    stubRegistrationFetch(fetchMock);
+    renderAuth("register");
+    await completeRegistrationForm();
+    fireEvent.change(screen.getByLabelText("Surname"), { target: { value: " " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your surname.");
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your first name.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not mention invitations when anyone may join", async () => {
+    stubRegistrationFetch(vi.fn());
+    renderAuth("register");
+    await completeRegistrationForm();
+    expect(screen.queryByLabelText("Invitation code")).toBeNull();
+  });
+
+  it("still takes a code when it cannot tell whether one is needed", async () => {
+    stubRegistrationFetch(vi.fn(), null);
+    renderAuth("register");
+    await screen.findByLabelText("Invitation code");
+    expect(screen.getByText("Only if you were given one.")).toBeTruthy();
   });
 
   it("does not describe a rejected anonymous registration as an expired session", async () => {
@@ -239,13 +303,15 @@ describe("authentication forms", () => {
     stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Example" } });
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: " Taylor " } });
+    fireEvent.change(screen.getByLabelText("Surname"), { target: { value: "Example" } });
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "not-an-email" } });
     fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1990-01-01" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
+    agreeToPolicies();
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Use a password with at least 12 characters.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Use a password with at least 8 characters.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -289,6 +355,48 @@ describe("authentication forms", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("lights up the agree button only after the policies are scrolled to the end", async () => {
+    setTextLength(5000, 400);
+    stubRegistrationFetch(vi.fn());
+    renderAuth("register");
+    const box = await screen.findByRole("checkbox") as HTMLInputElement;
+    const create = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+
+    fireEvent.click(box);
+    const agree = screen.getByRole("button", { name: "I agree" }) as HTMLButtonElement;
+    const text = screen.getByRole("region", { name: "Terms of Service and Privacy Policy" });
+    expect(document.activeElement).toBe(text);
+    expect(screen.getByText("Safety measures in place", { exact: false })).toBeTruthy();
+    fireEvent.click(agree);
+    expect([agree.disabled, box.checked, create.disabled]).toEqual([true, false, true]);
+
+    text.scrollTop = 2000;
+    fireEvent.scroll(text);
+    expect(agree.disabled).toBe(true);
+
+    text.scrollTop = 4590;
+    fireEvent.scroll(text);
+    expect(agree.disabled).toBe(false);
+    // Going back up to reread something does not take it away.
+    text.scrollTop = 0;
+    fireEvent.scroll(text);
+    fireEvent.click(agree);
+    expect([box.checked, create.disabled]).toEqual([true, false]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not agree when the policies are closed", async () => {
+    stubRegistrationFetch(vi.fn());
+    renderAuth("register");
+    const box = await screen.findByRole("checkbox") as HTMLInputElement;
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    fireEvent.click(box);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(box.checked).toBe(false);
+  });
+
   it("requires explicit policy consent and matching passwords", async () => {
     const fetchMock = vi.fn();
     stubRegistrationFetch(fetchMock);
@@ -296,11 +404,13 @@ describe("authentication forms", () => {
 
     await completeRegistrationForm();
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(screen.getByRole("button", { name: "Create account" }).closest("form")!);
     expect((await screen.findByRole("alert")).textContent).toContain("Accept the Terms");
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("checkbox"));
+    agreeToPolicies();
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "different-secure-passphrase-9" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Passwords do not match.");

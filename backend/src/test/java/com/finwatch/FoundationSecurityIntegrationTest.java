@@ -102,6 +102,13 @@ class FoundationSecurityIntegrationTest {
     }
 
     @Test
+    void anyoneMayAskWhetherAnInvitationIsNeeded() throws Exception {
+        String answer = mockMvc.perform(get("/api/v1/auth/registration"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(answer).isEqualTo("{\"invitationRequired\":false}");
+    }
+
+    @Test
     void csrfBootstrapIsPublic() throws Exception {
         var result = mockMvc.perform(get("/api/v1/auth/csrf"))
                 .andExpect(status().isOk());
@@ -129,10 +136,11 @@ class FoundationSecurityIntegrationTest {
     }
 
     @Test
-    void registrationRequiresAPasswordOfAtLeastTwelveCharacters() throws Exception {
-        assertThat(registrationStatus("elevenchars")).isEqualTo(400);
-        // Twelve characters pass validation and reach email delivery, which is disabled in this test.
-        assertThat(registrationStatus("twelve-chars")).isEqualTo(503);
+    void registrationRequiresAPasswordOfAtLeastEightCharacters() throws Exception {
+        assertThat(registrationStatus("seven-7")).isEqualTo(400);
+        // Eight characters pass validation and reach email delivery, which is disabled in this test.
+        assertThat(registrationStatus("eight-88")).isEqualTo(503);
+        assertThat(registrationStatus("password")).isEqualTo(400);
     }
 
     @Test

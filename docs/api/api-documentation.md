@@ -37,7 +37,8 @@ Every `POST`, `PUT`, `PATCH` and `DELETE` needs the CSRF header, `X-XSRF-TOKEN`.
 | Method and path | Access | Purpose |
 |---|---|---|
 | `GET /auth/csrf` | Public | Get a CSRF token |
-| `POST /auth/register` | Public | Create an account and send a code |
+| `GET /auth/registration` | Public | Whether an invitation code is needed to join |
+| `POST /auth/register` | Public | Create an account and send a code. Takes `inviteCode` when one is needed |
 | `POST /auth/verify-email` | Public | Confirm the emailed code |
 | `POST /auth/verification-resend` | Public | Send another code |
 | `POST /auth/login` | Public | Sign in |

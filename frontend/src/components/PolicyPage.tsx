@@ -2,12 +2,33 @@ import { useEffect } from "react";
 import { policies, policyUpdated, type PolicyKind } from "../content/policies";
 import { Button } from "./Button";
 
+/** The summary and numbered sections, shared by the full page and the window at sign-up. */
+export function PolicyText({ policy, heading: Heading }: { policy: PolicyKind; heading: "h2" | "h4" }) {
+  const { summary, sections } = policies[policy];
+  return (
+    <>
+      <section aria-labelledby={`${policy}-summary`} className="policy-summary">
+        <Heading id={`${policy}-summary`}>In short</Heading>
+        <ul>{summary.map((point) => <li key={point}>{point}</li>)}</ul>
+      </section>
+      {sections.map((section, index) => (
+        <section aria-labelledby={`${policy}-${index}`} key={section.title}>
+          <Heading id={`${policy}-${index}`}>{index + 1}. {section.title}</Heading>
+          {section.body.map((part, position) => typeof part === "string"
+            ? <p key={position}>{part}</p>
+            : <ul key={position}>{part.map((point) => <li key={point}>{point}</li>)}</ul>)}
+        </section>
+      ))}
+    </>
+  );
+}
+
 export function PolicyPage({ policy, onBack, onOpen }: {
   policy: PolicyKind;
   onBack: () => void;
   onOpen: (policy: PolicyKind) => void;
 }) {
-  const { title, summary, sections } = policies[policy];
+  const { title } = policies[policy];
   const other: PolicyKind = policy === "terms" ? "privacy" : "terms";
 
   // Newer browsers return a promise from scrollTo, which an effect must not return.
@@ -25,18 +46,7 @@ export function PolicyPage({ policy, onBack, onOpen }: {
         <p className="policy-warning" role="note">
           This is a draft. A lawyer has not checked it yet.
         </p>
-        <section aria-labelledby="policy-summary" className="policy-summary">
-          <h2 id="policy-summary">In short</h2>
-          <ul>{summary.map((point) => <li key={point}>{point}</li>)}</ul>
-        </section>
-        {sections.map((section, index) => (
-          <section aria-labelledby={`policy-${index}`} key={section.title}>
-            <h2 id={`policy-${index}`}>{index + 1}. {section.title}</h2>
-            {section.body.map((part, position) => typeof part === "string"
-              ? <p key={position}>{part}</p>
-              : <ul key={position}>{part.map((point) => <li key={point}>{point}</li>)}</ul>)}
-          </section>
-        ))}
+        <PolicyText heading="h2" policy={policy} />
         <div className="policy-actions">
           <Button onClick={onBack} type="button">Back to FINWATCH</Button>
           <Button onClick={() => onOpen(other)} type="button" variant="secondary">

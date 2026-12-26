@@ -88,7 +88,7 @@ describe("settings", () => {
     };
 
     submit("old-long-password", "short", "short");
-    expect(dialog.getByRole("alert").textContent).toContain("at least 12");
+    expect(dialog.getByRole("alert").textContent).toContain("at least 8");
     submit("old-long-password", "old-long-password", "old-long-password");
     expect(dialog.getByRole("alert").textContent).toContain("different");
     submit("old-long-password", "new-long-password", "new-long-passwort");

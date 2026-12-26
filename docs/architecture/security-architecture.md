@@ -21,7 +21,7 @@ Defined in `SecurityConfiguration`:
 
 | Item | Rule |
 |---|---|
-| Password | At least 12 characters and at most 72 bytes; stored with BCrypt at strength 12 |
+| Password | At least 8 characters and at most 72 bytes, with common passwords refused; stored with BCrypt at strength 12 |
 | Verification code | Six digits, valid for 1 minute, 3 attempts, BCrypt hash |
 | Resending a code | After 60 seconds, at most 5 in an hour |
 | Recovery link | Valid for 30 minutes, used once, stored as a SHA-256 hash |
@@ -34,6 +34,24 @@ the account exists.
 
 Registering an email that already exists gives the same answer as a new one, and recovery does not
 say whether an address is known.
+
+Common passwords are refused in `CommonPasswords`: well-known words with digits or symbols added, keyboard runs,
+and digits alone. At sign-up the person's own name and email are refused too.
+
+## Agreeing to the policies
+
+At sign-up the Terms and the Privacy Policy open in one window. "I agree" can be pressed only after scrolling to
+the end, and "Create account" only after agreeing. The page enforces the scrolling. The server checks that both were
+accepted and stores their versions, but it cannot prove that anyone read them.
+
+## Invite-only sign-up
+
+- `FINWATCH_INVITE_CODE` sets one shared code that people need to join. It must have at least 5 characters.
+  It only decides who may join, and opens nobody's records.
+- The online setup does not start until a code, or the word `open`, is chosen.
+- A wrong code counts towards the limit for emails, so guessing stops after 20 tries an hour from one address.
+- `FINWATCH_MAX_PEOPLE` limits how many people can join. Only someone with the code learns that it is full, and
+  the answer is the same for an address that is already registered.
 
 ## Sign-in history
 

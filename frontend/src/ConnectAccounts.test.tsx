@@ -56,25 +56,36 @@ afterEach(async () => {
 });
 
 describe("connecting an institution", () => {
-  it("says plainly that an institution has no working connection and offers other ways", async () => {
+  it("explains connecting while no institution works, and offers other ways", async () => {
     const sent = server({ "GET /api/v1/connections/institutions": institutions });
+    render(<AccountsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Connect a bank or mobile money.*Coming soon/ }));
+
+    expect(await screen.findByText(/You cannot connect one yet/)).toBeTruthy();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/never ask for your bank password, PIN or one-time code/)).toBeTruthy();
+    expect(dialog.getAllByText("Not available yet")).toHaveLength(2);
+    expect(dialog.getByText("Testing only")).toBeTruthy();
+    expect(dialog.queryByRole("radio")).toBeNull();
+    expect(dialog.getByRole("button", { name: "Import a statement" })).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Add an account by hand" }));
+    expect(await screen.findByLabelText("Starting balance (optional)")).toBeTruthy();
+    expect(sent.some((request) => request.route.startsWith("POST"))).toBe(false);
+  });
+
+  it("drops the label once one works, and still says which ones do not", async () => {
+    server({ "GET /api/v1/connections/institutions": [...institutions, working] });
     render(<AccountsPage />);
     fireEvent.click(screen.getByRole("button", { name: "Connect a bank or mobile money" }));
     const dialog = within(screen.getByRole("dialog"));
 
-    expect(await dialog.findByText(/None of these can be connected yet/)).toBeTruthy();
-    expect(dialog.getAllByText("Not available yet")).toHaveLength(2);
-    expect(dialog.getByText("Testing only")).toBeTruthy();
-    fireEvent.change(dialog.getByLabelText("Search"), { target: { value: "gcb" } });
+    fireEvent.change(await dialog.findByLabelText("Search"), { target: { value: "gcb" } });
+    expect(screen.queryByText("Coming soon")).toBeNull();
     expect(dialog.queryByText("MTN MoMo")).toBeNull();
     fireEvent.click(dialog.getByRole("radio", { name: /GCB Bank/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Next" }));
-
     expect(await dialog.findByText("GCB Bank cannot be connected now.")).toBeTruthy();
-    expect(dialog.getByRole("button", { name: "Import a statement" })).toBeTruthy();
-    fireEvent.click(dialog.getByRole("button", { name: "Add it by hand" }));
-    expect(await screen.findByLabelText("Starting balance (optional)")).toBeTruthy();
-    expect(sent.some((request) => request.route.startsWith("POST"))).toBe(false);
+    expect(dialog.getByRole("button", { name: "Add it by hand" })).toBeTruthy();
   });
 
   it("asks for each permission before opening the institution's own page", async () => {

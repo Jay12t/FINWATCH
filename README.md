@@ -215,6 +215,9 @@ npm.cmd --prefix frontend run build
 The database tests start a temporary MySQL with Testcontainers. They are **skipped when Docker is not
 running**, and a skipped test proves nothing.
 
+GitHub also runs every test on each pull request, and looks for known security problems in the libraries.
+A red cross means that something failed: do not merge until it is green. See `.github/workflows/tests.yml`.
+
 ## Project structure
 
 ```text

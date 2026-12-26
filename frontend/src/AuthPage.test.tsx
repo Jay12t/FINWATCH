@@ -33,7 +33,8 @@ function stubRegistrationFetch(fetchMock: ReturnType<typeof vi.fn>, invitationRe
 async function completeRegistrationForm() {
   await screen.findByRole("option", { name: "Ghana" });
   fireEvent.change(screen.getByLabelText("Country of residence"), { target: { value: "GH" } });
-  fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Example" } });
+  fireEvent.change(screen.getByLabelText("First name"), { target: { value: " Taylor " } });
+  fireEvent.change(screen.getByLabelText("Surname"), { target: { value: "Example" } });
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "taylor@example.test" } });
   fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1990-01-01" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-secure-passphrase-9" } });
@@ -119,7 +120,22 @@ describe("authentication forms", () => {
     fireEvent.change(code, { target: { value: " wrong-code-1 " } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByText("That invitation code is not right.")).toBeTruthy();
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).displayName).toBe("Taylor Example");
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).inviteCode).toBe("wrong-code-1");
+  });
+
+  it("needs both a first name and a surname", async () => {
+    const fetchMock = vi.fn();
+    stubRegistrationFetch(fetchMock);
+    renderAuth("register");
+    await completeRegistrationForm();
+    fireEvent.change(screen.getByLabelText("Surname"), { target: { value: " " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your surname.");
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your first name.");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("does not mention invitations when anyone may join", async () => {
@@ -275,7 +291,8 @@ describe("authentication forms", () => {
     stubRegistrationFetch(fetchMock);
     renderAuth("register");
 
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Example" } });
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: " Taylor " } });
+    fireEvent.change(screen.getByLabelText("Surname"), { target: { value: "Example" } });
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "not-an-email" } });
     fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1990-01-01" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });

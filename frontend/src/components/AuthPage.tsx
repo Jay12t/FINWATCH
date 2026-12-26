@@ -85,7 +85,8 @@ export function AuthPage({
   onSignedIn,
   onPasswordReset,
 }: AuthPageProps) {
-  const [displayName, setDisplayName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [surname, setSurname] = useState("");
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -162,8 +163,12 @@ export function AuthPage({
       setError("Enter your invitation code.");
       return;
     }
-    if (view === "register" && !displayName.trim()) {
-      setError("Enter your name.");
+    if (view === "register" && !firstName.trim()) {
+      setError("Enter your first name.");
+      return;
+    }
+    if (view === "register" && !surname.trim()) {
+      setError("Enter your surname.");
       return;
     }
     if (view === "register" && password !== confirmPassword) {
@@ -215,7 +220,7 @@ export function AuthPage({
         onSignedIn(await login(email.trim(), password));
       } else if (view === "register") {
         await register(
-          displayName.trim(),
+          `${firstName.trim()} ${surname.trim()}`,
           email.trim(),
           password,
           dateOfBirth,
@@ -319,15 +324,26 @@ export function AuthPage({
                 />
               )}
               {view === "register" && (
-                <TextField
-                  autoComplete="name"
-                  id="display-name"
-                  label="Full name"
-                  maxLength={80}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  required
-                  value={displayName}
-                />
+                <>
+                  <TextField
+                    autoComplete="given-name"
+                    id="first-name"
+                    label="First name"
+                    maxLength={40}
+                    onChange={(event) => setFirstName(event.target.value)}
+                    required
+                    value={firstName}
+                  />
+                  <TextField
+                    autoComplete="family-name"
+                    id="surname"
+                    label="Surname"
+                    maxLength={39}
+                    onChange={(event) => setSurname(event.target.value)}
+                    required
+                    value={surname}
+                  />
+                </>
               )}
               {view === "register" && (
                 <>

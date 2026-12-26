@@ -38,6 +38,8 @@ finwatch:
   legal:
     terms-version: ${FINWATCH_TERMS_VERSION:draft-2026-12-25}
     privacy-version: ${FINWATCH_PRIVACY_VERSION:draft-2026-12-26}
+  # Encrypts provider tokens, written as name:key with a 32-byte key in Base64. Nothing can be connected without it.
+  provider-token-keys: ${FINWATCH_PROVIDER_TOKEN_KEYS:}
   news:
     federal-reserve-feed: ${FINWATCH_NEWS_FEDERAL_RESERVE_FEED:https://www.federalreserve.gov/feeds/press_monetary.xml}
     ecb-feed: ${FINWATCH_NEWS_ECB_FEED:https://www.ecb.europa.eu/rss/press.html}

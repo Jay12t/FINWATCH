@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ApiError } from "./api/client";
+import type { Approval } from "./api/connectionApi";
 import { getCurrentUser, logout, type CurrentUser } from "./api/authApi";
 import { AccountsPage } from "./components/AccountsPage";
 import { AppShell } from "./components/AppShell";
@@ -43,6 +44,8 @@ const authPaths: Record<string, AuthView> = {
   "/verify-email": "verify-email",
   "/reset-password": "reset-password",
 };
+/** Where an institution sends the person back to. */
+const returnPath = "/accounts/connected";
 const policyPaths = new Set(["/terms", "/privacy"]);
 
 const sectionContent: Record<AppSection, {
@@ -140,6 +143,8 @@ export function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [notice, setNotice] = useState("");
+  // What an institution sent back. It is taken out of the address at once and kept only in memory.
+  const [approval, setApproval] = useState<Approval | null>(null);
   // The page whose form a shortcut on Overview asked for.
   const [openFormOn, setOpenFormOn] = useState<"" | "Transactions" | "Transfers">("");
   const [signOutPending, setSignOutPending] = useState(false);
@@ -195,6 +200,14 @@ export function App() {
       navigate("/", true);
     }
   }, [navigate, path, sessionError, sessionLoading, user]);
+
+  useEffect(() => {
+    if (window.location.pathname !== returnPath) return;
+    const answer = new URLSearchParams(window.location.search);
+    const state = answer.get("state");
+    if (state) setApproval({ state, code: answer.get("code"), issuer: answer.get("iss") });
+    navigate(sectionPaths.Accounts, true);
+  }, [navigate]);
 
   useLayoutEffect(() => {
     window.localStorage.setItem(themeStorageKey, theme);
@@ -348,6 +361,8 @@ export function App() {
         />
       ) : section === "Accounts" ? (
         <AccountsPage
+          approval={approval}
+          onApprovalUsed={() => setApproval(null)}
           countryCode={user.countryCode ?? ""}
           defaultCurrency={user.defaultCurrency ?? ""}
           holderName={user.displayName}

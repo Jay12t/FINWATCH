@@ -1,7 +1,7 @@
 # System design
 
 How FINWATCH fits together today. [Foundation v1](foundation-v1.md) records the detailed decisions
-behind it, and [Global integrations](global-integrations.md) describes work that is not built.
+behind it, and [Global integrations](global-integrations.md) describes connections to institutions.
 
 ## Parts
 
@@ -35,7 +35,8 @@ Each module is a package under `backend/src/main/java/com/finwatch`.
 | `dashboard` | Read-only totals for a period | `account`, `savings`, `ledger` |
 | `activity` | Public combined counts, kept for five minutes | |
 | `consent` | Permissions people give, and the check before a provider is used | `identity`, `country` |
-| `providers` | Interfaces for future providers. None is connected | `consent`, `identity` |
+| `providers` | The common provider interface, token encryption and outgoing requests. No adapter yet | `consent`, `identity` |
+| `connection` | Connecting institutions, choosing accounts, updates and disconnecting | `providers`, `consent`, `country`, `account`, `ledger` |
 | `config` | Security rules and the session check | `identity` |
 
 Modules with private endpoints also use `identity` to know who is signed in.
@@ -44,8 +45,8 @@ Inside a module, code is layered:
 
 1. `api`: controllers, request checks and response shapes.
 2. `application`: use cases, transactions and the interfaces the module needs.
-3. `domain`: business rules without Spring or SQL. Only `account`, `ledger`, `savings` and
-   `consent` have one.
+3. `domain`: business rules without Spring or SQL. Only `account`, `ledger`, `savings`,
+   `consent` and `connection` have one.
 4. `infrastructure`: SQL and email.
 
 ## How a change is saved

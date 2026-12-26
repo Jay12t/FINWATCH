@@ -8,6 +8,7 @@ import com.finwatch.country.application.CountryService;
 import com.finwatch.identity.application.IdentityService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +24,19 @@ public class ConsentService {
     private final ConsentRepository repository;
     private final IdentityService identity;
     private final CountryService countries;
+    private final ApplicationEventPublisher events;
     private final String policyVersion;
 
     public ConsentService(
             ConsentRepository repository,
             IdentityService identity,
             CountryService countries,
+            ApplicationEventPublisher events,
             @Value("${finwatch.legal.privacy-version}") String policyVersion) {
         this.repository = repository;
         this.identity = identity;
         this.countries = countries;
+        this.events = events;
         this.policyVersion = policyVersion;
     }
 
@@ -71,7 +75,9 @@ public class ConsentService {
 
     /** Revoking again changes nothing and reports the consent as it stands. */
     public Consent revoke(UUID tenantId, UUID userId, UUID consentId) {
-        repository.revoke(tenantId, userId, consentId);
+        if (repository.revoke(tenantId, userId, consentId)) {
+            events.publishEvent(new ConsentRevoked(tenantId, userId, consentId));
+        }
         return get(tenantId, userId, consentId);
     }
 
@@ -84,6 +90,9 @@ public class ConsentService {
     @Transactional(readOnly = true)
     public List<Consent> list(UUID tenantId, UUID userId, boolean activeOnly) {
         return repository.findAll(tenantId, userId, activeOnly);
+    }
+
+    public record ConsentRevoked(UUID tenantId, UUID userId, UUID consentId) {
     }
 
     private void requireOffered(UUID userId, String providerCode, ConsentPurpose purpose) {

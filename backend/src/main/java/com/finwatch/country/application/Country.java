@@ -17,8 +17,31 @@ public record Country(String code, String alpha3Code, String name, String dialli
 
     public enum InstitutionKind { BANK, MOBILE_MONEY }
 
-    /** A name to choose when adding an account by hand. FINWATCH is not connected to it. */
-    public record Institution(InstitutionKind kind, String name) {
+    /** How far FINWATCH has come with an institution. Only {@code ACTIVE} means it can be connected. */
+    public enum IntegrationStatus {
+        /** Only a name. FINWATCH has no way to connect to it. */
+        REGISTERED,
+        IN_DEVELOPMENT,
+        /** The institution offers a place to test with made-up data. */
+        SANDBOX_AVAILABLE,
+        PENDING_APPROVAL,
+        ACTIVE,
+        TEMPORARILY_UNAVAILABLE
+    }
+
+    /**
+     * An institution people in a country use.
+     *
+     * @param providerCode who FINWATCH reads its data from, or null
+     * @param providerReference how that provider names the institution, or null
+     */
+    public record Institution(
+            InstitutionKind kind,
+            String name,
+            String code,
+            IntegrationStatus status,
+            String providerCode,
+            String providerReference) {
     }
 
     /** What FINWATCH can offer in a country today, using only enabled configuration. */

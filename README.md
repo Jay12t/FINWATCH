@@ -83,9 +83,9 @@ open it, because it is not on the internet yet.
 | Phone layouts, light and dark themes | Working | |
 | Terms and privacy pages | Draft | Not reviewed by a lawyer |
 | Investments | Working | Crypto and Ghana Stock Exchange shares, entered by hand and valued at the latest free prices |
-| Consent records | API only | No page yet, and refused until a provider is available |
+| Consent records | Working | Given when connecting an institution; refused until one is available |
 | Identity verification | Not built | Interfaces only |
-| Bank and mobile money connections | Not built | Interfaces only |
+| Bank and mobile money connections | Ready, none connected | The whole path is built and tested with a stand-in bank. No real institution can be connected before an agreement |
 | Notifications, shared workspaces, advice | Not built | |
 
 ## Technology stack
@@ -110,7 +110,8 @@ Money is recorded in a double-entry ledger whose posted entries cannot be edited
 | [Database architecture](docs/architecture/database-architecture.md) | Tables, ledger rules and migrations |
 | [Security architecture](docs/architecture/security-architecture.md) | Sign-in, sessions, data separation and known gaps |
 | [Foundation v1](docs/architecture/foundation-v1.md) | Module boundaries, detailed ledger decisions and milestones |
-| [Global integrations](docs/architecture/global-integrations.md) | The country registry, and the design for work not built yet |
+| [Global integrations](docs/architecture/global-integrations.md) | The country registry, consent, and how connections work |
+| [Ghana's institutions](docs/architecture/ghana-institutions.md) | What each bank and mobile money service offers today, and what is missing |
 | [Outside news and prices](docs/architecture/outside-data.md) | Where news and prices come from, and the terms |
 
 ## Prerequisites
@@ -233,12 +234,13 @@ FINWATCH/
 │       │   ├── account/      Accounts people add
 │       │   ├── activity/     Public combined counts
 │       │   ├── config/       Security configuration
-│       │   ├── consent/      Permissions for future providers
+│       │   ├── connection/   Connecting institutions and reading accounts
+│       │   ├── consent/      Permissions people give
 │       │   ├── country/      Country registry
 │       │   ├── dashboard/    Read-only totals
 │       │   ├── identity/     Users, sign-in, email, account deletion
 │       │   ├── ledger/       Transactions, transfers, categories
-│       │   ├── providers/    Interfaces only, no provider
+│       │   ├── providers/    Provider interface and encryption, no adapter
 │       │   └── savings/      Savings goals
 │       ├── main/resources/db/migration/   Flyway migrations
 │       └── test/
@@ -272,7 +274,7 @@ Planned work, in no promised order or date:
    [Going online](docs/development/going-online.md) covers the server. To show a test copy to a few
    people first, see [Showing FINWATCH to testers](docs/development/external-testing.md).
 2. Identity verification through an authorised provider.
-3. Bank and mobile money connections, so that transactions arrive without a statement file.
+3. The first real bank or mobile money connection, so that transactions arrive without a statement file.
 
-Steps 2 and 3 are designed in [Global integrations](docs/architecture/global-integrations.md). They
+Both are covered in [Global integrations](docs/architecture/global-integrations.md). They
 depend on contracting real providers and on legal review.

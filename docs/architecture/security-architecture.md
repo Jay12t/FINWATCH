@@ -12,6 +12,7 @@ Defined in `SecurityConfiguration`:
 | Public, `GET` only | `/api/v1/auth/csrf`, `/api/v1/countries`, `/api/v1/activity` |
 | Public, `POST` with a CSRF token | Register, login, verification, resend and password recovery |
 | Signed in | Everything else under `/api/v1` |
+| Public, `POST` with a provider's signature | `/api/v1/provider-notifications/{provider}` |
 | Refused | Every other path |
 
 `/api/v1/activity` returns combined counts only: no names, amounts or records.
@@ -72,11 +73,18 @@ A passkey is a second way to sign in. The password keeps working.
 
 ## Consent and providers
 
-- No provider is connected. Any future provider call must pass `ConsentAuthorizationService` first.
+- No institution is connected yet. Every request to a provider passes `ConsentAuthorizationService` first.
 - The check covers the person, membership, workspace, provider, country, purpose, scope, end date and
   revocation, and reads them from the database every time.
 - Verifying an identity never allows access to financial data. No consent allows moving money.
 - Every refusal gives the same answer, so it does not reveal which check failed.
+- People approve on the institution's own page. The `state` value works once, for ten minutes, for the person
+  who started, and PKCE protects the exchange.
+- Tokens and provider account IDs are encrypted with AES-256-GCM, tied to their row, with a key that is not in
+  the database. They never appear in an answer, a log or the browser, and go when the permission ends.
+- Provider notifications need a genuine, recent signature over the exact bytes, count once, and only mark that
+  something is new. They cannot add or change a record.
+- FINWATCH contacts only the hosts configured for a provider, whatever address an answer contains.
 - Consent history cannot be edited. It is erased only when the person deletes their account.
 
 ## Protecting the records

@@ -201,6 +201,14 @@ async function check() {
   const line = { type: "EXPENSE", amount: "1", occurredOn: "2026-01-01", source: "check" };
   const read = await one("POST", "/api/v1/statement-imports/check", { accountId: accounts?.[0]?.id, lines: [line] });
   expect("a statement line can be checked without saving it", read.body?.statuses?.length === 1, read.status);
+  const places = await one("GET", "/api/v1/connections/institutions");
+  expect("institutions are listed and none claims to be connectable",
+    places.body?.length > 0 && places.body.every((place) => place.status !== "ACTIVE"), places.status);
+  const start = await one("POST", "/api/v1/connections",
+    { institutionCode: places.body?.[0]?.code, scopes: ["READ_ACCOUNTS"], policyVersion: "any" });
+  expect("connecting without a working integration is refused", start.status === 409, start.status);
+  const unsigned = await visitor()("POST", "/api/v1/provider-notifications/ecobank", { id: "1" });
+  expect("a notification without a genuine signature is refused", unsigned.status === 401, unsigned.status);
   const others = await two("POST", "/api/v1/statement-imports/check", { accountId: accounts?.[0]?.id, lines: [line] });
   expect("another test account cannot import into them", others.status === 404, others.status);
   const news = await one("GET", "/api/v1/news/headlines");

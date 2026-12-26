@@ -14,13 +14,16 @@ import {
   type FinancialAccount,
 } from "../api/accountApi";
 import { ApiError } from "../api/client";
+import { listConnections, type Approval, type Connection } from "../api/connectionApi";
 import { getCountryServices, type Institution } from "../api/countryApi";
 import { accountTypeLabels } from "../utils/accountLabels";
 import { addMoney, formatMoney, validOpeningBalance } from "../utils/money";
 import { useIsPhone } from "../utils/useIsPhone";
-import { AccountCard } from "./AccountCard";
+import { AccountCard, type AccountConnection } from "./AccountCard";
 import { AccountDetailsCard } from "./AccountDetailsCard";
 import { Button } from "./Button";
+import { ConnectDialog } from "./ConnectDialog";
+import { ConnectionsPanel } from "./ConnectionsPanel";
 import { FormPageClose } from "./FormPageClose";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
@@ -42,6 +45,9 @@ interface AccountsPageProps {
   /** Opens this account's details once the accounts have loaded. */
   initialAccountId?: string;
   onOpenTransactions?: (accountId: string) => void;
+  /** What an institution sent back, when the person has just approved there. */
+  approval?: Approval | null;
+  onApprovalUsed?: () => void;
 }
 
 export function AccountsPage({
@@ -50,6 +56,8 @@ export function AccountsPage({
   holderName = "",
   initialAccountId = "",
   onOpenTransactions = () => undefined,
+  approval = null,
+  onApprovalUsed = () => undefined,
 }: AccountsPageProps) {
   const isPhone = useIsPhone();
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
@@ -61,6 +69,9 @@ export function AccountsPage({
   const [detailsId, setDetailsId] = useState(initialAccountId);
   const [creating, setCreating] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState("");
+  const [connections, setConnections] = useState<Connection[]>([]);
+  // An institution's code to approve it again, or empty to choose one.
+  const [connecting, setConnecting] = useState<string | null>(null);
 
   const current = accounts.filter((account) => account.status !== "ARCHIVED");
   const removed = accounts.filter((account) => account.status === "ARCHIVED");
@@ -78,9 +89,19 @@ export function AccountsPage({
     }
   }, []);
 
+  const reloadConnections = useCallback(async () => {
+    try {
+      setConnections(await listConnections());
+    } catch {
+      // The accounts are still useful without it, and show no connection they cannot prove.
+      setConnections([]);
+    }
+  }, []);
+
   useEffect(() => {
     void reload();
-  }, [reload]);
+    void reloadConnections();
+  }, [reload, reloadConnections]);
 
   async function saveAccount(input: CreateAccountInput | AccountDetailsInput) {
     setActionError("");
@@ -132,6 +153,15 @@ export function AccountsPage({
     )) return;
     void changeAccount(account, () => archiveAccount(account.id), "Account removed. You can restore it below.");
   }
+
+  function startAdding() {
+    setActionError("");
+    setNotice("");
+    setCreating(true);
+    setEditing(null);
+  }
+
+  const connectionOf = (account: FinancialAccount) => accountConnection(account, connections, holderName);
 
   const actionsFor = (account: FinancialAccount) => (
     <div className="account-actions">
@@ -196,19 +226,28 @@ export function AccountsPage({
   return (
     <section className="accounts-page financial-accounts-page" aria-label="Financial accounts">
       <div className="accounts-toolbar">
-        <p className="accounts-description">Manually recorded accounts are kept separate by currency.</p>
-        <Button aria-label="Add account" onClick={() => {
-          setActionError("");
-          setNotice("");
-          setCreating(true);
-          setEditing(null);
-        }}>
-          <Icon name="plus" size={17} /> {isPhone ? "Add" : "Add account"}
-        </Button>
+        <p className="accounts-description">Your accounts are kept separate by currency.</p>
+        <div className="accounts-toolbar-actions">
+          <Button onClick={() => setConnecting("")} type="button" variant="secondary">
+            {isPhone ? "Connect" : "Connect a bank or mobile money"}
+          </Button>
+          <Button aria-label="Add account" onClick={startAdding}>
+            <Icon name="plus" size={17} /> {isPhone ? "Add" : "Add account"}
+          </Button>
+        </div>
       </div>
 
       {actionError && !creating && !editing && <p className="accounts-message accounts-error" role="alert">{actionError}</p>}
       {notice && <p className="accounts-message accounts-success" role="status">{notice}</p>}
+      <ConnectionsPanel
+        approval={approval}
+        connections={connections}
+        onApprovalUsed={onApprovalUsed}
+        onChanged={async () => {
+          await Promise.all([reload(), reloadConnections()]);
+        }}
+        onReconnect={setConnecting}
+      />
       {loading ? (
         <Loading label="Loading your accounts…" />
       ) : loadError ? (
@@ -225,11 +264,11 @@ export function AccountsPage({
           <Button onClick={() => setCreating(true)}><Icon name="plus" size={17} /> {removed.length === 0 ? "Add your first account" : "Add an account"}</Button>
         </EmptyState>
       ) : isPhone ? (
-        <PhoneWallet accounts={current}>{actionsFor}</PhoneWallet>
+        <PhoneWallet accounts={current} connectionOf={connectionOf}>{actionsFor}</PhoneWallet>
       ) : (
         <div className="account-grid">
           {current.map((account) => (
-            <AccountCard account={account} holderName={holderName} key={account.id}>
+            <AccountCard account={account} connection={connectionOf(account)} holderName={holderName} key={account.id}>
               <p className="account-meta">
                 <span>{account.accountClass === "ASSET" ? "Asset" : "Liability"} · {account.currency}</span>
                 <span className={account.includeInTracking ? "tracking-enabled" : ""}>
@@ -283,9 +322,21 @@ export function AccountsPage({
           onSave={saveAccount}
         />
       )}
+      {connecting !== null && (
+        <ConnectDialog
+          institutionCode={connecting}
+          onAddByHand={() => {
+            setConnecting(null);
+            startAdding();
+          }}
+          onClose={() => setConnecting(null)}
+          onImportStatement={() => onOpenTransactions("")}
+        />
+      )}
       {details && (
         <AccountDetailsCard
           account={details}
+          connection={connectionOf(details)}
           holderName={holderName}
           onClose={() => setDetailsId("")}
           onOpenTransactions={() => onOpenTransactions(details.id)}
@@ -293,6 +344,24 @@ export function AccountsPage({
       )}
     </section>
   );
+}
+
+function accountConnection(
+  account: FinancialAccount, connections: Connection[], holderName: string,
+): AccountConnection | undefined {
+  for (const connection of connections) {
+    const linked = connection.accounts.find((item) => item.financialAccountId === account.id && item.chosen);
+    if (linked) {
+      return {
+        status: connection.status !== "ACTIVE" ? "EXPIRED" : connection.lastError ? "SYNC_FAILED" : "CONNECTED",
+        holderName,
+        lastSyncedAt: connection.lastSyncedAt,
+        availableBalance: linked.availableBalance,
+        pendingAmount: null,
+      };
+    }
+  }
+  return undefined;
 }
 
 /** How the money held in each currency is spread. Debts are left out, because they are not held. */

@@ -1,7 +1,8 @@
 # Global identity verification and account connections
 
-Milestone 1 (the country registry and mandatory country) and the consent foundation are built.
-Milestones 2 to 4 below are a design. Interfaces exist for them, but no provider or connection does.
+The country registry, the consent foundation and the connection framework (milestones 3 and 4) are built.
+Milestone 2, identity verification, is a design. **No institution is connected**: that needs an agreement with
+one, and an adapter written from its own documentation. See [Ghana's institutions](ghana-institutions.md).
 
 ## Rules for every milestone
 
@@ -58,10 +59,7 @@ The number of days is a cautious starting point, not a legal rule. No purpose al
   `ProviderGateway` is the way to call a provider and asks for a new one each time.
 - Revoking stops the next operation. One already running is not interrupted, so work with many steps
   must check before each step.
-- Tests use provider rows in a throwaway database. There is no simulated provider.
-
-The Java code below is the original design. The interfaces in `providers` replace it where they differ:
-they leave out authorisation, refresh and disconnecting until a real provider shows what is needed.
+- Tests use provider rows in a throwaway database, and a stand-in bank that exists only in the test code.
 
 ## Milestone 2: identity verification
 
@@ -87,61 +85,76 @@ public interface IdentityVerificationProvider {
 - Availability must also check that an adapter for the provider is present in the application.
 - Webhooks: verify the signature over the raw body, reject old timestamps, store each event ID once.
 
-## Milestone 3: connecting providers
+## Milestones 3 and 4: connecting and reading accounts (built, migration V15)
 
-A new `connection` module.
+`providers` holds the common interface, token encryption and the outgoing client. `connection` holds the
+person's side: starting, approving, choosing accounts, updating and disconnecting.
 
-```java
-public interface FinancialDataProvider {
-    String code();
-    Set<Capability> capabilities();                  // callers check this before each operation
-    List<Institution> discoverInstitutions(String countryCode);
-    AuthorizationRedirect initiateAuthorization(AuthorizationRequest request);
-    ProviderGrant completeAuthorization(AuthorizationCallback callback);
-    List<ProviderAccount> retrieveAccounts(ProviderGrant grant);
-    List<ProviderBalance> retrieveBalances(ProviderGrant grant);
-    TransactionPage retrieveTransactions(ProviderGrant grant, String cursor);
-    ProviderGrant refreshAuthorization(ProviderGrant grant);
-    void revokeAuthorization(ProviderGrant grant);
-}
-```
+### How a connection happens
 
-- The redirect carries a single-use, short-lived `state` value bound to the session, plus PKCE where
-  the provider supports it.
-- Tokens are encrypted with AES-GCM, with the connection ID as associated data and a key held outside
-  the database. They never appear in responses, logs or the browser.
-- Disconnecting revokes at the provider first, then deletes the stored tokens.
+1. The person picks an institution in their own country. Only one with a working integration can go on.
+2. They tick what FINWATCH may read. Each kind of data is a separate consent scope.
+3. FINWATCH records the consent and opens the institution's own page, where the person signs in and approves.
+4. The institution sends them back to `/accounts/connected`. The page takes the answer out of the address and
+   sends it to the API, which exchanges it for tokens and lists the accounts.
+5. The person chooses which accounts to follow. Nothing is read from the others.
+6. Each chosen account becomes a FINWATCH account that starts at the balance the institution reported, with up
+   to 90 days of history.
 
-## Milestone 4: choosing accounts and synchronising
+### Rules
 
-- Discovered accounts are held apart from `financial_accounts` until the user approves each one.
-- `linked_accounts` is unique on tenant, provider and provider account ID, so the same account cannot
-  be connected twice.
-- `imported_transactions` is unique on linked account and provider transaction ID, and references the
-  posted transaction. That gives duplicate protection and keeps imports distinct from manual entries.
-- Imports post through `LedgerPostingService`, like every other movement, in one database transaction
-  with the import record.
-- A synchronised balance is compared with the ledger, never added to it. A difference is shown to the
-  user and corrected only by an explicit adjustment transaction.
-- `sync_runs` records start, end, cursor, counts and a safe error code. Retries back off, and an
-  expired authorisation stops them until the user reconnects.
+- The `state` value works once, for ten minutes, for the person who started. Only its hash is stored. PKCE is
+  always sent.
+- Tokens and the provider's account IDs are encrypted with AES-256-GCM and tied to their row. The key is in
+  `FINWATCH_PROVIDER_TOKEN_KEYS`, and nothing can be connected without it. List a new key first and keep the
+  old one after it to change keys.
+- Consent is checked in the database before every request to a provider.
+- Transactions are posted like an imported statement, so each is recorded once however often it is read. With
+  no provider ID, equal ones on a day are told apart by counting. Pending ones wait until they are final.
+- Any amount, date or currency that does not make sense stops that account's update and changes nothing in it.
+- The institution's balance is shown beside the FINWATCH balance. It never replaces it, and a difference is
+  never corrected silently.
+- Disconnecting, or revoking the consent, ends access in FINWATCH at once, deletes the tokens and then tells the
+  provider. If the provider does not answer, the history says so. Records already made stay.
+- When a consent runs out, its tokens are deleted within about an hour. Approving again continues with the same
+  accounts.
+- Updates run when the person opens Accounts or asks for one, not in the background. A notification from a
+  provider only marks that something is new.
+- A person can have one open connection for each provider. An aggregator that serves several institutions
+  counts as one provider, so this has to change before a second institution can be added through it.
 
-## Account cards (display built; connected data comes with milestone 4)
+### Calling a provider
+
+`ProviderHttpClient` sends requests only to the configured hosts, over HTTPS. It limits time and size, keeps to
+the provider's rate limit, waits when told to, and repeats only reads. After five failures in a row it stops
+for a minute, and the institution is shown as not working. These limits are counted on one server.
+
+### Adding a real provider
+
+1. Sign the agreement and get the institution's documentation and test credentials.
+2. Write one class that implements `FinancialDataProvider`, following that documentation. Use
+   `OAuth2Client` and `NotificationSignature` only if the institution works that way.
+3. Give `ready()` a real answer: false until the credentials are set.
+4. Set the addresses and credentials under `finwatch.providers.<code>` through the environment, and pass them
+   to the backend in the Compose files. Never put them in Git.
+5. Add a migration with rows in `integration_providers` and `country_integration_providers`, and the
+   institution's status and `provider_code`.
+6. Test it in the institution's sandbox, including refusal, expiry and disconnecting. Set `ACTIVE` only after
+   its approval for production.
+7. Update the privacy policy first, because people must agree to the version that names this use.
+
+## Account cards
 
 A card is a view of a `financial_accounts` row. It has no table and no balance of its own, so an
 account always has exactly one card and a card cannot disagree with the ledger.
 
-- `AccountCard` is used on Overview, Accounts and account details. Every account today is manual, and
-  its card says "Added by you".
+- `AccountCard` is used on Overview, Accounts and account details. A manual account says "Added by you".
 - `financial_accounts.account_number_last4` (V9) is the only part of an account number FINWATCH keeps.
   The database and API reject anything longer.
-- The component already draws connected accounts from its `connection` property: status, last update,
-  available, ledger and pending amounts, and out-of-date warnings. No API supplies it yet.
-- Milestone 4 adds `connection` to the account response, taken from `linked_accounts`. Approving a
-  discovered account creates the account row, so its card appears without a separate step.
+- On Accounts, a connected card shows its status, last update, available and ledger balance, and warnings when
+  it is out of date. The page takes this from `GET /connections`. Overview shows the FINWATCH balance only.
 - The available balance and pending amount are provider reports for display. They are never posted to
   the ledger or added to a total.
-- Refresh and disconnect controls arrive with the provider operations behind them.
 - Revealing a full account number needs a fresh password check, fetches the number from the provider
   for that one response, records an audit event, and does not store the number.
 - Institution logos need the owner's permission. Until then the card shows an icon for the account type.

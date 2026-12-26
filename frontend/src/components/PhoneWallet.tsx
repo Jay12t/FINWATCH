@@ -3,12 +3,15 @@ import type { FinancialAccount } from "../api/accountApi";
 import { accountIcons, accountStatusLabels, accountTypeLabels } from "../utils/accountLabels";
 import { useHiddenBalance } from "../utils/hiddenBalances";
 import { formatMoney } from "../utils/money";
-import { BalanceToggle, changedOn, Covered, maskedNumber } from "./AccountCard";
+import {
+  BalanceToggle, changedOn, connectionLabels, Covered, maskedNumber, type AccountConnection,
+} from "./AccountCard";
 import { Icon } from "./Icon";
 
 /** Accounts stacked like cards in a wallet. Tapping one slides it open; only one is open at a time. */
-export function PhoneWallet({ accounts, children }: {
+export function PhoneWallet({ accounts, connectionOf, children }: {
   accounts: FinancialAccount[];
+  connectionOf: (account: FinancialAccount) => AccountConnection | undefined;
   /** What can be done with an account, shown once its card is open. */
   children: (account: FinancialAccount) => ReactNode;
 }) {
@@ -19,6 +22,7 @@ export function PhoneWallet({ accounts, children }: {
       {accounts.map((account) => (
         <WalletCard
           account={account}
+          connection={connectionOf(account)}
           key={account.id}
           onToggle={() => setOpenId(openId === account.id ? "" : account.id)}
           open={openId === account.id}
@@ -30,8 +34,9 @@ export function PhoneWallet({ accounts, children }: {
   );
 }
 
-function WalletCard({ account, open, onToggle, children }: {
+function WalletCard({ account, connection, open, onToggle, children }: {
   account: FinancialAccount;
+  connection?: AccountConnection;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -46,6 +51,8 @@ function WalletCard({ account, open, onToggle, children }: {
   const [hidden, toggleHidden] = useHiddenBalance(account.id);
   const number = maskedNumber(account);
   const facts = [
+    ["Source", connection ? connectionLabels[connection.status] : "Added by you"],
+    ...(connection?.availableBalance ? [["Available", hidden ? "Hidden" : formatMoney(connection.availableBalance, account.currency)]] : []),
     ["Type", accountTypeLabels[account.type]],
     ["Class", account.accountClass === "ASSET" ? "Asset" : "Liability"],
     ["Tracking", account.includeInTracking ? "Included in totals" : "Excluded from totals"],

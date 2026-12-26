@@ -7082,3 +7082,172 @@ body::before {
     box-shadow: var(--glass-shine), 0 1px 8px rgba(0, 0, 0, .14);
   }
 }
+
+/* Connecting an institution, and the ones already connected. */
+.accounts-toolbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.connect-step {
+  display: grid;
+  gap: 14px;
+}
+
+.connect-lead {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.connect-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.connect-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.connect-group legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.connect-option,
+.connect-permission {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--glass);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.connect-option:has(input:checked) {
+  border-color: var(--border-strong);
+}
+
+.connect-option > span:not(.connect-status) {
+  min-width: 0;
+  flex: 1;
+}
+
+.connect-option input,
+.connect-permission input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--lemon);
+}
+
+.connect-permission > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.connect-permission > span > span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.connect-status {
+  justify-self: start;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.connect-status-ready {
+  border-color: transparent;
+  background: var(--lemon);
+  color: #000;
+}
+
+.connect-promises {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.connect-promises a {
+  color: var(--text);
+}
+
+.connections {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+}
+
+.connections h2,
+.connections h3 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+
+.connections ul {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connections li {
+  display: grid;
+  gap: 10px;
+}
+
+.connections li + li {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.connections .accounts-description {
+  margin: 0;
+}
+
+.connection-heading,
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.connection-problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}

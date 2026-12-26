@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AccountsPage } from "./components/AccountsPage";
 
+// Connections have their own tests in ConnectAccounts.test.tsx.
+vi.mock("./api/connectionApi", async (original) => ({
+  ...(await original<typeof import("./api/connectionApi")>()),
+  listConnections: async () => [],
+}));
+
 /** A closed form leaves its place in the browser history a moment later. */
 function formHistoryCleared() {
   return waitFor(() => expect(window.history.state?.finwatchForm).toBeUndefined());

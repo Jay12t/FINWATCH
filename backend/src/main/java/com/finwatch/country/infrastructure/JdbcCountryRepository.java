@@ -4,6 +4,7 @@ import com.finwatch.country.application.Country;
 import com.finwatch.country.application.Country.IdentityDocument;
 import com.finwatch.country.application.Country.Institution;
 import com.finwatch.country.application.Country.InstitutionKind;
+import com.finwatch.country.application.Country.IntegrationStatus;
 import com.finwatch.country.application.Country.Provider;
 import com.finwatch.country.application.Country.ProviderKind;
 import com.finwatch.country.application.Country.Services;
@@ -76,8 +77,14 @@ class JdbcCountryRepository implements CountryRepository {
 
     private List<Institution> institutions(String code) {
         return jdbcTemplate.query(
-                "SELECT kind, name FROM country_institutions WHERE country_code = ? ORDER BY name",
-                (rs, rowNum) -> new Institution(InstitutionKind.valueOf(rs.getString("kind")), rs.getString("name")),
+                "SELECT * FROM country_institutions WHERE country_code = ? ORDER BY name",
+                (rs, rowNum) -> new Institution(
+                        InstitutionKind.valueOf(rs.getString("kind")),
+                        rs.getString("name"),
+                        rs.getString("code"),
+                        IntegrationStatus.valueOf(rs.getString("integration_status")),
+                        rs.getString("provider_code"),
+                        rs.getString("provider_reference")),
                 code);
     }
 

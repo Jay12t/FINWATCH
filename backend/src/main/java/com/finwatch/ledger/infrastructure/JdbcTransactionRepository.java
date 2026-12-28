@@ -263,7 +263,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
             parameters.add(filter.to().plusDays(1));
         }
         if (filter.trackedOnly()) {
-            conditions.append(" AND account.include_in_tracking = TRUE AND account.status <> 'ARCHIVED'");
+            conditions.append(" AND " + CountedFlowsSql.TRACKED_ACCOUNT);
         }
         return conditions.toString();
     }

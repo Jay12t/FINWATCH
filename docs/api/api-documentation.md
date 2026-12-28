@@ -179,7 +179,22 @@ A problem at the provider during an update is not an error: the answer is `200` 
 | Method and path | Access | Purpose |
 |---|---|---|
 | `GET /dashboard` | Signed in | Totals for each currency from `from` to an optional `to`, up to 5 years. Without `to` it also gives the balance as candles |
+| `GET /reports` | Signed in | Income, expenses, cash flow, account activity and savings for one period |
 | `GET /activity` | Public | Combined platform counts, refreshed every five minutes |
+
+Reports take these values:
+
+| Name | Value |
+|---|---|
+| `period` | `DAY`, `WEEK` (from Monday), `MONTH`, `QUARTER`, `YEAR` or `CUSTOM` |
+| `date` | Any day in the period. Today when left out |
+| `from`, `to` | Both needed for `CUSTOM`, up to 5 years |
+| `step` | `DAY`, `WEEK`, `MONTH`, `QUARTER` or `YEAR` for the trend. Chosen to suit the period when left out |
+| `compare` | `PREVIOUS` (when left out), `YEAR_BEFORE` or `NONE` |
+
+An unfinished period is compared with the same part of the earlier one. `compared` is `false` for a currency
+without records by the end of the earlier period. In `balances`, `opening` and all `movements` add up to
+`closing` on every account.
 
 ## Example
 

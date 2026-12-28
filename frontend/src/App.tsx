@@ -84,7 +84,7 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "",
   },
   Reports: {
-    description: "A summary of each month, built from your records.",
+    description: "What came in, went out and was saved, for any period.",
     emptyTitle: "",
     emptyDescription: "",
   },

@@ -164,7 +164,7 @@ export function AccountsPage({
 
   function confirmRemoval(account: FinancialAccount) {
     if (!window.confirm(
-      `Remove “${account.name}”? It leaves your list and your totals. Its balance and history are kept, so you can restore it later.`,
+      `Remove “${account.name}”? It leaves your list and your balance. Its past income and expenses still count, and you can restore it later.`,
     )) return;
     void changeAccount(account, () => archiveAccount(account.id), "Account removed. You can restore it below.");
   }
@@ -302,7 +302,7 @@ export function AccountsPage({
       {!loading && !loadError && removed.length > 0 && (
         <section aria-labelledby="removed-accounts-heading" className="removed-accounts surface-card">
           <h3 id="removed-accounts-heading">Removed accounts</h3>
-          <p className="accounts-description">Not in your totals. Restore one to use it again.</p>
+          <p className="accounts-description">Not in your balance. Restore one to use it again.</p>
           <ul>
             {removed.map((account) => (
               <li key={account.id}>

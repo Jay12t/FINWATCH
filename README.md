@@ -80,7 +80,7 @@ open it, because it is not on the internet yet.
 | Transfers between your own accounts | Working | Both accounts must use the same currency |
 | Savings goals | Working | Add, withdraw, pause, complete |
 | Statement import | Working | Reads PDF, Excel and CSV statements in the browser; you check every line before saving |
-| Overview, monthly reports and insights | Working | Built only from your own records; reports download as CSV |
+| Overview, reports and insights | Working | Built only from your own records; reports for any period download as CSV |
 | Delete account | Working | Erases the person's records from the live database |
 | Phone layouts, light and dark themes | Working | |
 | Terms and privacy pages | Draft | Not reviewed by a lawyer |
@@ -238,6 +238,7 @@ FINWATCH/
 │       ├── main/java/com/finwatch/
 │       │   ├── account/      Accounts people add
 │       │   ├── activity/     Public combined counts
+│       │   ├── analytics/    Read-only reports
 │       │   ├── config/       Security configuration
 │       │   ├── connection/   Connecting institutions and reading accounts
 │       │   ├── consent/      Permissions people give

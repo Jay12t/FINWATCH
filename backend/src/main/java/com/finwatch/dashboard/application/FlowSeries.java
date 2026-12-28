@@ -5,6 +5,7 @@ import com.finwatch.dashboard.application.DashboardRepository.DailyFlow;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,20 +17,26 @@ public record FlowSeries(Step step, List<Point> points) {
     public enum Step {
         DAY,
         WEEK,
-        MONTH
+        MONTH,
+        QUARTER,
+        YEAR
     }
 
     public record Point(LocalDate from, LocalDate to, BigDecimal income, BigDecimal expenses) {
     }
 
-    static Step stepFor(LocalDate from, LocalDate to) {
+    /** The automatic choice. Quarters and years are only used when asked for. */
+    public static Step stepFor(LocalDate from, LocalDate to) {
         long days = ChronoUnit.DAYS.between(from, to) + 1;
         return days <= MAX_DAILY_POINTS ? Step.DAY : days <= MAX_WEEKLY_DAYS ? Step.WEEK : Step.MONTH;
     }
 
-    /** {@code flows} must be in date order and within the range. */
     static FlowSeries of(LocalDate from, LocalDate to, List<DailyFlow> flows) {
-        Step step = stepFor(from, to);
+        return of(from, to, stepFor(from, to), flows);
+    }
+
+    /** {@code flows} must be in date order and within the range. */
+    public static FlowSeries of(LocalDate from, LocalDate to, Step step, List<DailyFlow> flows) {
         List<Point> points = new ArrayList<>();
         int next = 0;
         for (LocalDate start = from; !start.isAfter(to); ) {
@@ -37,6 +44,8 @@ public record FlowSeries(Step step, List<Point> points) {
                 case DAY -> start.plusDays(1);
                 case WEEK -> start.plusWeeks(1);
                 case MONTH -> start.withDayOfMonth(1).plusMonths(1);
+                case QUARTER -> start.with(IsoFields.DAY_OF_QUARTER, 1).plusMonths(3);
+                case YEAR -> start.withDayOfYear(1).plusYears(1);
             };
             BigDecimal income = BigDecimal.ZERO;
             BigDecimal expenses = BigDecimal.ZERO;

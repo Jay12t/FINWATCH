@@ -102,13 +102,16 @@ public record FinancialAccount(
                 AccountStatus.ACTIVE, true, createdAt, updatedAt);
     }
 
-    /** Takes the account out of every total and list. Its balance and history are kept. */
+    /**
+     * Takes the account out of every list and balance total. Its balance and history are kept, and so is the
+     * tracking choice, which decides whether its past income and expenses still count.
+     */
     public FinancialAccount archive() {
         if (status == AccountStatus.ARCHIVED) {
             return this;
         }
         return new FinancialAccount(
                 id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance,
-                AccountStatus.ARCHIVED, false, createdAt, updatedAt);
+                AccountStatus.ARCHIVED, includeInTracking, createdAt, updatedAt);
     }
 }

@@ -171,8 +171,14 @@ consent ── provider_connection
   transaction types on tracked accounts, so transfers never appear in them. A
   reversed transaction counts in no period. Balances and savings are taken at the
   end of the period, with money owed as a negative. Currencies are never combined.
-- Archiving an account also ends its tracking, so its history leaves the dashboard
-  but stays in the transaction history.
+- Archiving an account takes it out of lists and balances. Its past income and expenses
+  still count if it was tracked. Accounts archived before this rule had their tracking
+  switched off, so they stay out until they are restored.
+- What counts as income or an expense is defined once, in `CountedFlowsSql`. The dashboard,
+  the reports and the tracked transaction list all use it.
+- The analytics module only reads. In a report, an account's opening balance and all its
+  movements always add up to its closing balance. A transaction reversed later is left out of
+  income and expenses, and shown as its own movement so that the balance is still explained.
 - Tenant identifiers accompany relevant foreign keys and uniqueness constraints.
   Application tests cover cross-tenant access denial.
 - Each new user receives a personal tenant and an OWNER membership. The
@@ -223,8 +229,8 @@ consent ── provider_connection
   account on both sides. `/transactions` shows a transfer once for each account.
 - A posted transfer is undone with a transfer in the opposite direction, not a reversal.
 
-- Reports and Insights have no endpoints of their own. Both read `/dashboard` for several
-  periods, so their figures cannot differ from the overview. Insights state only what the
+- `/reports` calculates report figures on the server. The Reports and Insights pages still read
+  `/dashboard` for several periods, until they are moved over. Insights state only what the
   records show, and compare with "usual" only after three full months of records.
 
 ## API, validation, and observability

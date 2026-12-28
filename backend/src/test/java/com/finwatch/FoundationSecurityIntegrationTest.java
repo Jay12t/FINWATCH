@@ -60,6 +60,9 @@ class FoundationSecurityIntegrationTest {
     private com.finwatch.dashboard.application.DashboardRepository dashboardRepository;
 
     @MockBean
+    private com.finwatch.analytics.application.AnalyticsRepository analyticsRepository;
+
+    @MockBean
     private com.finwatch.identity.infrastructure.JdbcAccountEraser accountEraser;
 
     @MockBean
@@ -98,6 +101,8 @@ class FoundationSecurityIntegrationTest {
     @Test
     void businessApiRequiresAnAuthenticatedSession() throws Exception {
         mockMvc.perform(get("/api/v1/accounts"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/reports?period=MONTH"))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -252,7 +252,7 @@ class DashboardIntegrationTest {
     }
 
     @Test
-    void excludedArchivedAndInactiveAccountsFollowTheTrackingRules() throws Exception {
+    void excludedRemovedAndInactiveAccountsFollowTheTrackingRules() throws Exception {
         String kept = createAccount(owner, "GHS", "100", "ASSET");
         String excluded = createAccount(owner, "GHS", "900", "ASSET");
         String archived = createAccount(owner, "GHS", "0", "ASSET");
@@ -271,10 +271,12 @@ class DashboardIntegrationTest {
         assertThat(dashboard.path("activeAccounts").asInt()).isEqualTo(1);
         assertThat(dashboard.path("excludedAccounts").asInt()).isEqualTo(1);
         assertThat(only(dashboard).path("balance").asText()).isEqualTo("119");
-        assertThat(only(dashboard).path("income").asText()).isEqualTo("0");
-        assertThat(only(dashboard).path("expenses").asText()).isEqualTo("1");
+        // What happened on a removed account still counts. Its balance does not.
+        assertThat(only(dashboard).path("income").asText()).isEqualTo("4");
+        assertThat(only(dashboard).path("expenses").asText()).isEqualTo("5");
+        assertThat(only(dashboard).path("accounts")).hasSize(2);
         assertThat(json(read(owner, TRANSACTIONS + "?trackedOnly=true&type=EXPENSE"), 200)
-                .path("totalItems").asInt()).isEqualTo(1);
+                .path("totalItems").asInt()).isEqualTo(2);
         assertThat(json(read(owner, TRANSACTIONS + "?type=EXPENSE"), 200).path("totalItems").asInt()).isEqualTo(3);
     }
 

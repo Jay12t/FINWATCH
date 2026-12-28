@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import type { Candle, CurrencySummary } from "../api/dashboardApi";
 import { formatMoney, isZeroMoney, subtractMoney } from "../utils/money";
 import { Icon } from "./Icon";
-import { axisNumber, pointLabel } from "./IncomeExpenseChart";
+import { axisNumber, pointLabel } from "./FlowChart";
 
 const maxLabels = 5;
 

@@ -219,7 +219,7 @@ class FinancialAccountIntegrationTest {
                 .andExpect(status().isNoContent());
         JsonNode removed = getAccount(owner, id, 200);
         assertThat(removed.path("status").asText()).isEqualTo("ARCHIVED");
-        assertThat(removed.path("includeInTracking").asBoolean()).isFalse();
+        assertThat(removed.path("includeInTracking").asBoolean()).isTrue();
         assertThat(removed.path("currentBalance").decimalValue()).isEqualByComparingTo("1.00");
 
         restore(otherUser, id, 404);

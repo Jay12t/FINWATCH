@@ -1,112 +1,96 @@
-import type { CurrencySummary } from "../api/dashboardApi";
-import { isZeroMoney, plainAmount, subtractMoney } from "./money";
+import type {
+  AccountActivity, AccountMovements, Compared, CurrencyReport, Report, ReportLine,
+} from "../api/reportApi";
+import { addMoney, formatMoney, isZeroMoney, plainAmount } from "./money";
+import { spanName } from "./reportPeriods";
 
-export interface ReportLine {
-  id: string;
-  name: string;
-  /** Null when the account did not exist yet, so nothing is known. */
-  before: string | null;
-  now: string;
-  change: string | null;
+export const movementLabels: [keyof AccountMovements, string][] = [
+  ["startingBalance", "Starting balance"],
+  ["income", "Income"],
+  ["expenses", "Expenses"],
+  ["transfersIn", "Transfers in"],
+  ["transfersOut", "Transfers out"],
+  ["fromSavings", "Taken from savings"],
+  ["toSavings", "Moved to savings"],
+  ["corrections", "Balance corrections"],
+  ["reversed", "Reversed records"],
+];
+
+export function lineName(line: ReportLine): string {
+  return `${line.name ?? "No category"}${line.removed ? " (removed)" : ""}`;
 }
 
-export interface MonthlyReport {
-  currency: string;
-  income: string;
-  expenses: string;
-  netCashFlow: string;
-  /** What went into savings goals during the month, less what came out. */
-  addedToSavings: string;
-  previousIncome: string;
-  previousExpenses: string;
-  previousNetCashFlow: string;
-  categories: (ReportLine & { percent: string })[];
-  accounts: ReportLine[];
+export function accountName(account: AccountActivity): string {
+  return `${account.name}${account.removed ? " (removed)" : ""}`;
 }
 
-const nothing = "0";
-
-/**
- * Compares two months that the server calculated. The balances at the end of the previous month
- * are the opening balances of this one.
- */
-export function monthlyReport(month: CurrencySummary, previous: CurrencySummary | undefined): MonthlyReport {
-  const key = (categoryId: string | null) => categoryId ?? "none";
-  const earlierSpending = new Map((previous?.spending ?? []).map((item) => [key(item.categoryId), item]));
-  const categories = month.spending.map((item) => {
-    const before = earlierSpending.get(key(item.categoryId))?.amount ?? nothing;
-    earlierSpending.delete(key(item.categoryId));
-    return {
-      id: key(item.categoryId),
-      name: item.categoryName ?? "No category",
-      before,
-      now: item.amount,
-      change: subtractMoney(item.amount, before),
-      percent: item.percent,
-    };
-  });
-  for (const [id, item] of earlierSpending) {
-    categories.push({
-      id,
-      name: item.categoryName ?? "No category",
-      before: item.amount,
-      now: nothing,
-      change: subtractMoney(nothing, item.amount),
-      percent: nothing,
-    });
-  }
-
-  const opening = new Map((previous?.accounts ?? []).map((account) => [account.id, account.balance]));
-  return {
-    currency: month.currency,
-    income: month.income,
-    expenses: month.expenses,
-    netCashFlow: month.netCashFlow,
-    addedToSavings: subtractMoney(month.saved, previous?.saved ?? nothing),
-    previousIncome: previous?.income ?? nothing,
-    previousExpenses: previous?.expenses ?? nothing,
-    previousNetCashFlow: previous?.netCashFlow ?? nothing,
-    categories,
-    accounts: month.accounts.map((account) => {
-      const before = opening.get(account.id) ?? null;
-      return {
-        id: account.id,
-        name: account.name,
-        before,
-        now: account.balance,
-        change: before === null ? null : subtractMoney(account.balance, before),
-      };
-    }),
-  };
+/** An amount with a plus sign when it is above zero. */
+export function signedMoney(amount: string, currency: string): string {
+  return `${amount.startsWith("-") || isZeroMoney(amount) ? "" : "+"}${formatMoney(amount, currency)}`;
 }
 
-/** The share of income that was not spent, or null when that would mean nothing. */
-export function keptPercent(report: MonthlyReport): number | null {
-  if (isZeroMoney(report.income) || report.netCashFlow.startsWith("-")) return null;
-  return Math.round((Number(report.netCashFlow) / Number(report.income)) * 100);
+/** "GHS 400.00 (25%) more than 1 to 10 Mar 2026", or an empty string without an earlier period. */
+export function changeNote(compared: Compared, currency: string, before: string | null): string {
+  if (before === null) return "";
+  if (compared.change === null) return `No records by the end of ${before}`;
+  if (isZeroMoney(compared.change)) return `Same as ${before}`;
+  const less = compared.change.startsWith("-");
+  const amount = formatMoney(less ? compared.change.slice(1) : compared.change, currency);
+  const percent = compared.changePercent === null ? "" : ` (${compared.changePercent.replace("-", "")}%)`;
+  return `${amount}${percent} ${less ? "less" : "more"} than ${before}`;
 }
 
-export function reportRows(report: MonthlyReport, monthName: string, unfinished: boolean): string[][] {
+export function comparedName(report: Report): string | null {
+  return report.comparedWith && spanName(report.comparedWith.from, report.comparedWith.to);
+}
+
+export function netSaved({ savings }: CurrencyReport): string {
+  return addMoney(savings.contributed.amount, `-${savings.withdrawn.amount}`);
+}
+
+export function cashFlowNote(item: CurrencyReport): string {
+  if (item.netCashFlow.amount.startsWith("-")) return "More went out than came in";
+  return item.keptPercent === null ? "Income less expenses" : `You kept ${item.keptPercent}% of your income`;
+}
+
+/** The whole report for a spreadsheet, whichever part is on screen. */
+export function reportRows(report: Report, item: CurrencyReport): string[][] {
   const plain = (amount: string | null) => amount === null ? "" : plainAmount(amount);
+  const compared = (label: string, amount: Compared) =>
+    [label, plain(amount.amount), plain(amount.before), plain(amount.change)];
+  const lines = (title: string, items: ReportLine[]) => [
+    [],
+    [title, "Amount", "Earlier period", "Change", "Percent of total"],
+    ...items.map((line) => [...compared(lineName(line), line.amount), line.percent ?? ""]),
+  ];
   return [
-    ["FINWATCH monthly report"],
-    ["Month", unfinished ? `${monthName} (not finished)` : monthName],
-    ["Currency", report.currency],
+    ["FINWATCH report"],
+    ["Period", `${spanName(report.from, report.to)}${report.finished ? "" : " (not finished)"}`],
+    ["Compared with", comparedName(report) ?? "Nothing"],
+    ["Currency", item.currency],
     [],
-    ["Summary", "This month", "Month before", "Change"],
-    ...([
-      ["Income", report.income, report.previousIncome],
-      ["Expenses", report.expenses, report.previousExpenses],
-      ["Net cash flow", report.netCashFlow, report.previousNetCashFlow],
-    ].map(([label, now, before]) => [label, plain(now), plain(before), plain(subtractMoney(now, before))])),
-    ["Added to savings goals", plain(report.addedToSavings)],
+    ["Summary", "Amount", "Earlier period", "Change"],
+    compared("Income", item.income.total),
+    compared("Expenses", item.expenses.total),
+    compared("Net cash flow", item.netCashFlow),
+    compared("Added to savings goals", item.savings.contributed),
+    compared("Taken from savings goals", item.savings.withdrawn),
+    ...lines("Income by category", item.income.categories),
+    ...lines("Income by account", item.income.accounts),
+    ...lines("Expenses by category", item.expenses.categories),
+    ...lines("Expenses by account", item.expenses.accounts),
     [],
-    ["Spending by category", "This month", "Month before", "Change", "Percent of expenses"],
-    ...report.categories.map((line) => 
-      [line.name, plain(line.now), plain(line.before), plain(line.change), line.percent]),
+    ["From", "To", "Income", "Expenses", "Net cash flow", "Added to savings", "Taken from savings", "Saved in total"],
+    ...item.series.map((point) => [point.from, point.to,
+      ...[point.income, point.expenses, point.net, point.contributed, point.withdrawn, point.saved].map(plain)]),
     [],
-    ["Account", "Start of month", unfinished ? "Now" : "End of month", "Change"],
-    ...report.accounts.map((line) => 
-      [line.name, plain(line.before), plain(line.now), plain(line.change)]),
+    ["Account", "Start", ...movementLabels.map(([, label]) => label), report.finished ? "End" : "Now"],
+    ...item.balances.accounts.map((account) => [accountName(account), plain(account.opening),
+      ...movementLabels.map(([key]) => plain(account.movements[key])), plain(account.closing)]),
+    [],
+    ["Savings goal", "Start", "Added", "Taken out", report.finished ? "End" : "Now", "Target", "Percent complete"],
+    ...item.savings.goals.map((goal) => [goal.name,
+      ...[goal.opening, goal.contributed, goal.withdrawn, goal.closing, goal.targetAmount].map(plain),
+      goal.percentComplete]),
   ];
 }

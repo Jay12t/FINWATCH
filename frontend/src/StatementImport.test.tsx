@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { TransactionsPage } from "./components/TransactionsPage";
 import { localDate } from "./utils/dates";
 import { openStatement } from "./utils/statement";
+import { learnFrom, suggestCategory } from "./utils/statement/categories";
+import type { Transaction, TransactionCategory } from "./api/transactionApi";
 import { findColumns, parseAmount, parseDate, readLines } from "./utils/statement/lines";
 import { pdfTable, type PdfText } from "./utils/statement/pdf";
 import { decodeText, parseCsv, type Table } from "./utils/statement/tables";
@@ -173,6 +175,42 @@ function zip(files: Record<string, string>): Uint8Array<ArrayBuffer> {
   ]);
 }
 
+describe("suggesting a category", () => {
+  const food: TransactionCategory = { id: "food", name: "Groceries", kind: "EXPENSE" };
+  const gym: TransactionCategory = { id: "gym", name: "Gym", kind: "EXPENSE" };
+  const past = (description: string, categoryId: string | null, changes: Partial<Transaction> = {}) => ({
+    type: "EXPENSE", description, categoryId, reversedByTransactionId: null, ...changes,
+  } as Transaction);
+  const suggest = (description: string, categories: TransactionCategory[] = [], items: Transaction[] = []) =>
+    suggestCategory("EXPENSE", description, categories, learnFrom(items));
+
+  it.each([
+    ["BOLT.EU/O/2612 ACCRA", "new:Transport"], ["Bolt Food order", "new:Food"], ["MTN DATA BUNDLE 5GB", "new:Airtime and data"],
+    ["School fees term 2", "new:School"], ["Transfer fee", "new:Bank fees"], ["E-LEVY", "new:Bank fees"],
+    ["ECG prepaid", "new:Bills"], ["TRANSFER · KOFI ADDO · Rent", "new:Rent"],
+    ["TRANSFER · KOFI ADDO", null], ["Current account", null], ["Boltman Ventures", null], ["1234 / 55", null],
+  ])("reads %s", (description, expected) => expect(suggest(description)).toBe(expected));
+
+  it("keeps money in and money out apart", () => {
+    expect(suggestCategory("INCOME", "December salary", [], new Map())).toBe("new:Salary");
+    expect(suggestCategory("INCOME", "Bolt refund", [food], new Map())).toBeNull();
+    expect(suggest("December salary")).toBeNull();
+  });
+
+  it("prefers what the person has and did before", () => {
+    expect(suggest("Shoprite Osu", [food])).toBe("food");
+    expect(suggest("Osu gym, monthly", [food, gym])).toBe("gym");
+    expect(suggest("KOFI ADDO 778", [gym], [past("Kofi Addo 123", "gym")])).toBe("gym");
+    expect(suggest("Shoprite 9", [food, gym], [past("Shoprite 1", "gym")])).toBe("gym");
+  });
+
+  it("learns nothing from mixed, reversed or removed answers", () => {
+    expect(suggest("Kofi", [food, gym], [past("Kofi", "gym"), past("Kofi", "food"), past("Kofi", "gym")])).toBeNull();
+    expect(suggest("Kofi", [gym], [past("Kofi", "gym", { reversedByTransactionId: "r" })])).toBeNull();
+    expect(suggest("Kofi", [], [past("Kofi", "gym")])).toBeNull();
+  });
+});
+
 describe("importing a statement", () => {
   const account = {
     id: "account-1", name: "Primary bank", type: "BANK", accountClass: "ASSET", providerName: null, accountNumberLast4: null,
@@ -181,6 +219,8 @@ describe("importing a statement", () => {
   };
   let statuses: string[];
   let saved: () => Response;
+  let made: (name: string) => Response;
+  let categories: unknown[];
   let sent: { path: string; body: Record<string, unknown> }[];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -188,13 +228,16 @@ describe("importing a statement", () => {
     sent = [];
     statuses = ["NEW", "IMPORTED", "POSSIBLE_DUPLICATE", "NEW"];
     saved = () => json({ imported: 1, skipped: 0, balance: "80" });
+    made = (name) => json({ id: `made-${name}`, name, kind: "EXPENSE" }, 201);
+    categories = [{ id: "food", name: "Food", kind: "EXPENSE" }, { id: "pay", name: "Pay", kind: "INCOME" }];
     vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit = {}) => {
       const path = new URL(input, "http://localhost").pathname;
       if (init.method === "POST") sent.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> });
       switch (path) {
         case "/api/v1/auth/csrf": return json({ headerName: "X", token: "t" });
         case "/api/v1/accounts": return json([account]);
-        case "/api/v1/transaction-categories": return json([{ id: "food", name: "Food", kind: "EXPENSE" }, { id: "pay", name: "Pay", kind: "INCOME" }]);
+        case "/api/v1/transaction-categories": return init.method === "POST"
+          ? made((JSON.parse(String(init.body)) as { name: string }).name) : json(categories);
         case "/api/v1/transactions": return json({ items: [], page: 0, size: 25, totalItems: 0 });
         case "/api/v1/statement-imports/check": return json({ statuses });
         case "/api/v1/statement-imports": return saved();
@@ -244,6 +287,48 @@ describe("importing a statement", () => {
       }],
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  const rides = "Date,Details,Debit\n2026-11-02,Bolt ride,20\n2026-11-03,Uber trip,5\n2026-11-04,Netflix,7\n2026-11-05,Kofi,3";
+  const importLines = () => (sent.filter((request) => request.path === "/api/v1/statement-imports").at(-1)?.body.lines as
+    { categoryId: string | null }[]).map((line) => line.categoryId);
+  const created = () => sent.filter((request) => request.path === "/api/v1/transaction-categories").map((request) => request.body);
+
+  it("creates only the suggested categories that are kept, once each", async () => {
+    statuses = ["NEW", "NEW", "NEW", "NEW"];
+    categories = [];
+    await choose(rides);
+    expect(await screen.findByText("3 have a suggested category. Change any that is wrong.")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>(/Category of Bolt/).selectedOptions[0].text).toBe("Transport (new)");
+    expect(created()).toEqual([]);
+    fireEvent.change(screen.getByLabelText(/Category of Netflix/), { target: { value: "" } });
+    expect(screen.getAllByText("Suggested")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Save 4 transactions" }));
+    await waitFor(() => expect(importLines()).toEqual(["made-Transport", "made-Transport", null, null]));
+    expect(created()).toEqual([{ kind: "EXPENSE", name: "Transport" }]);
+  });
+
+  it("does not create a category again when saving is tried again", async () => {
+    statuses = ["NEW", "NEW", "IMPORTED", "NEW"];
+    saved = () => json({ detail: "Try later." }, 503);
+    await choose(rides);
+    fireEvent.click(await screen.findByRole("button", { name: "Save 3 transactions" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Try later.");
+    saved = () => json({ imported: 3, skipped: 0, balance: "72" });
+    fireEvent.click(screen.getByRole("button", { name: "Save 3 transactions" }));
+    expect(await screen.findByText(/3 transactions saved/)).toBeTruthy();
+    expect(created()).toHaveLength(1);
+    expect(importLines()).toEqual(["made-Transport", "made-Transport", null]);
+  });
+
+  it("uses a category that was added in another window", async () => {
+    statuses = ["NEW", "NEW", "IMPORTED", "NEW"];
+    await choose(rides);
+    await screen.findByRole("button", { name: "Save 3 transactions" });
+    made = () => json({ detail: "You already have a category with this name." }, 409);
+    categories = [{ id: "theirs", name: "Transport", kind: "EXPENSE" }];
+    fireEvent.click(screen.getByRole("button", { name: "Save 3 transactions" }));
+    await waitFor(() => expect(importLines()).toEqual(["theirs", "theirs", null]));
   });
 
   it("keeps the balance when the lines are older than the account", async () => {

@@ -86,6 +86,9 @@ class FoundationSecurityIntegrationTest {
     @MockBean
     private com.finwatch.connection.infrastructure.JdbcConnectionRepository connectionRepository;
 
+    @MockBean
+    private com.finwatch.connection.infrastructure.JdbcExternalLineRepository externalLineRepository;
+
     @Autowired
     private MockMvc mockMvc;
 

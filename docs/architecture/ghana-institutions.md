@@ -67,5 +67,6 @@ Each step is a new migration that changes `country_institutions.integration_stat
 | `ACTIVE` | The contract is signed and production works | Ready to connect |
 | `TEMPORARILY_UNAVAILABLE` | It is switched off for a while | Not working right now |
 
-`ACTIVE` needs a `provider_code`, enabled in both provider tables. FINWATCH still shows it as temporarily
-unavailable while the adapter, its credentials or the token key is missing, or while the provider is failing.
+`ACTIVE` is never set by hand. FINWATCH shows it when a row in `provider_institutions` has the stage `PRODUCTION`, its
+provider is enabled and people sign in on the institution's own page. It shows temporarily unavailable while the
+adapter, its credentials or the token key is missing, or while the provider is failing or suspended.

@@ -19,6 +19,8 @@ import static com.finwatch.identity.infrastructure.JdbcIdentityRepository.bytes;
 @Transactional(propagation = Propagation.MANDATORY)
 public class JdbcAccountEraser {
     private static final List<String> TENANT_ROWS = List.of(
+            "DELETE FROM external_transactions WHERE tenant_id = ?",
+            "DELETE FROM external_balances WHERE tenant_id = ?",
             "DELETE FROM ledger_audit_events WHERE tenant_id = ?",
             "DELETE FROM ledger_entries WHERE tenant_id = ?",
             // Reversals point at the transactions they reverse, so they go first.

@@ -87,7 +87,7 @@ open it, because it is not on the internet yet.
 | Investments | Working | Crypto and Ghana Stock Exchange shares, entered by hand and valued at the latest free prices |
 | Consent records | Working | Given when connecting an institution; refused until one is available |
 | Identity verification | Not built | Interfaces only |
-| Bank and mobile money connections | Ready, none connected | The whole path is built and tested with a stand-in bank. No real institution can be connected before an agreement |
+| Bank and mobile money connections | Ready, none connected | The whole path is built and tested with made-up banks, including duplicates, transfers and corrections. No real institution can be connected before an agreement |
 | Notifications, shared workspaces, advice | Not built | |
 
 ## Technology stack
@@ -113,6 +113,7 @@ Money is recorded in a double-entry ledger whose posted entries cannot be edited
 | [Security architecture](docs/architecture/security-architecture.md) | Sign-in, sessions, data separation and known gaps |
 | [Foundation v1](docs/architecture/foundation-v1.md) | Module boundaries, detailed ledger decisions and milestones |
 | [Global integrations](docs/architecture/global-integrations.md) | The country registry, consent, and how connections work |
+| [Financial connectivity](docs/architecture/financial-connectivity.md) | Research on providers, the design for real connections, and what is built |
 | [Ghana's institutions](docs/architecture/ghana-institutions.md) | What each bank and mobile money service offers today, and what is missing |
 | [Outside news and prices](docs/architecture/outside-data.md) | Where news and prices come from, and the terms |
 

@@ -1,5 +1,6 @@
 package com.finwatch.consent.domain;
 
+import com.finwatch.country.application.InstitutionRef;
 import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
@@ -8,6 +9,8 @@ import java.util.UUID;
 public record Consent(
         UUID id,
         String providerCode,
+        /** Null when the consent is not for one institution, as with an identity check. */
+        InstitutionRef institution,
         ConsentPurpose purpose,
         Set<ConsentScope> scopes,
         String policyVersion,

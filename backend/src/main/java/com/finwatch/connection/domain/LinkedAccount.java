@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param chosen the person wants FINWATCH to track it
  * @param financialAccountId the FINWATCH account that follows it, or null before the first update
  * @param syncedThrough the last day whose transactions were read, or null
+ * @param sealedPosition where the provider said to continue, or null
  */
 public record LinkedAccount(
         UUID id,
@@ -26,5 +27,6 @@ public record LinkedAccount(
         BigDecimal reportedBalance,
         BigDecimal availableBalance,
         Instant balanceAsOf,
-        LocalDate syncedThrough) {
+        LocalDate syncedThrough,
+        String sealedPosition) {
 }

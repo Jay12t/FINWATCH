@@ -22,6 +22,11 @@ public class CountryService {
         return repository.findSelectable();
     }
 
+    /** The countries for which institutions are listed. */
+    public List<Services> withInstitutions() {
+        return repository.findWithInstitutions().stream().map(this::services).toList();
+    }
+
     public Services services(String code) {
         return repository.findServices(normalize(code))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Country not found."));

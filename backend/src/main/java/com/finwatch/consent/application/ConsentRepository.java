@@ -3,6 +3,7 @@ package com.finwatch.consent.application;
 import com.finwatch.consent.domain.Consent;
 import com.finwatch.consent.domain.ConsentPurpose;
 import com.finwatch.consent.domain.ConsentScope;
+import com.finwatch.country.application.InstitutionRef;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,14 +16,17 @@ public interface ConsentRepository {
     boolean lockMembership(UUID tenantId, UUID userId);
 
     /** Records the end of a consent whose date has passed, so that a new one can be given. */
-    void closeExpired(UUID tenantId, UUID userId, String providerCode, ConsentPurpose purpose);
+    void closeExpired(
+            UUID tenantId, UUID userId, String providerCode, InstitutionRef institution, ConsentPurpose purpose);
 
-    boolean hasActive(UUID tenantId, UUID userId, String providerCode, ConsentPurpose purpose);
+    boolean hasActive(
+            UUID tenantId, UUID userId, String providerCode, InstitutionRef institution, ConsentPurpose purpose);
 
     UUID grant(
             UUID tenantId,
             UUID userId,
             String providerCode,
+            InstitutionRef institution,
             ConsentPurpose purpose,
             Set<ConsentScope> scopes,
             String policyVersion);
@@ -37,8 +41,14 @@ public interface ConsentRepository {
 
     /**
      * The consent that allows this scope now. Empty unless the person, membership, workspace, provider
-     * and the provider's service in the person's country are all active too.
+     * and the provider's service for that institution are all active too. A null institution matches only a
+     * consent that names none.
      */
     Optional<UUID> findAuthorizing(
-            UUID tenantId, UUID userId, String providerCode, ConsentPurpose purpose, ConsentScope scope);
+            UUID tenantId,
+            UUID userId,
+            String providerCode,
+            InstitutionRef institution,
+            ConsentPurpose purpose,
+            ConsentScope scope);
 }

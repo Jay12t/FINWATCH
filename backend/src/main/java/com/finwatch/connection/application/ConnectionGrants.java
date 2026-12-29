@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finwatch.connection.domain.ConnectionStatus;
 import com.finwatch.connection.domain.ProviderConnection;
 import com.finwatch.connection.infrastructure.JdbcConnectionRepository;
+import com.finwatch.connection.infrastructure.JdbcExternalLineRepository;
 import com.finwatch.consent.application.ConsentService.ConsentRevoked;
 import com.finwatch.identity.application.AccountDeletionService.AccountErasing;
 import com.finwatch.providers.application.ProviderGateway;
@@ -33,6 +34,7 @@ public class ConnectionGrants {
     private static final Logger LOG = LoggerFactory.getLogger(ConnectionGrants.class);
 
     private final JdbcConnectionRepository connections;
+    private final JdbcExternalLineRepository externalLines;
     private final ProviderGateway gateway;
     private final TokenVault vault;
     private final ObjectMapper json;
@@ -40,11 +42,13 @@ public class ConnectionGrants {
 
     ConnectionGrants(
             JdbcConnectionRepository connections,
+            JdbcExternalLineRepository externalLines,
             ProviderGateway gateway,
             TokenVault vault,
             ObjectMapper json,
             Optional<PlatformTransactionManager> transactions) {
         this.connections = connections;
+        this.externalLines = externalLines;
         this.gateway = gateway;
         this.vault = vault;
         this.json = json;
@@ -81,6 +85,7 @@ public class ConnectionGrants {
                 return false;
             }
             connections.disconnect(connection);
+            externalLines.forget(connection);
             connections.recordEvent(connection, "DISCONNECTED", Map.of());
             return true;
         }));
@@ -134,6 +139,7 @@ public class ConnectionGrants {
     @Scheduled(initialDelayString = "PT30M", fixedDelayString = "PT1H")
     void cleanUp() {
         connections.deleteOldRecords();
+        externalLines.deleteOldRecords();
         for (ProviderConnection connection : connections.findWithEndedConsent()) {
             try {
                 endPermission(connection);

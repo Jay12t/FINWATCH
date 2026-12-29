@@ -112,12 +112,16 @@ class ConnectionIntegrationTest {
 
     @BeforeEach
     void start() {
-        jdbcTemplate.update("INSERT IGNORE INTO integration_providers (code, name, kind, enabled) "
-                + "VALUES ('testbank', 'Test Bank', 'FINANCIAL_DATA', TRUE)");
+        jdbcTemplate.update("INSERT IGNORE INTO integration_providers (code, name, kind, enabled, stage, sign_in_type, "
+                + "evidence_url, checked_on) VALUES ('testbank', 'Test Bank', 'FINANCIAL_DATA', TRUE, 'PRODUCTION', "
+                + "'BANK_PAGE', 'https://test', '2026-01-01')");
         jdbcTemplate.update("INSERT IGNORE INTO country_integration_providers (country_code, provider_code, enabled) "
                 + "VALUES ('GH', 'testbank', TRUE)");
-        jdbcTemplate.update("INSERT IGNORE INTO country_institutions (country_code, kind, name, code, "
-                + "integration_status, provider_code) VALUES ('GH', 'BANK', 'Test Bank', 'test-bank', 'ACTIVE', 'testbank')");
+        jdbcTemplate.update("INSERT IGNORE INTO country_institutions (country_code, kind, name, code) "
+                + "VALUES ('GH', 'BANK', 'Test Bank', 'test-bank')");
+        jdbcTemplate.update("INSERT IGNORE INTO provider_institutions (provider_code, country_code, institution_code, "
+                + "stage, evidence_url, checked_on) VALUES ('testbank', 'GH', 'test-bank', 'PRODUCTION', 'https://test', "
+                + "'2026-01-01')");
         jdbcTemplate.update("UPDATE integration_providers SET enabled = TRUE WHERE code = 'testbank'");
         bank.reset();
         owner = createUser("owner");
@@ -136,8 +140,8 @@ class ConnectionIntegrationTest {
                 "MTN MoMo", "Telecel Cash", "AirtelTigo Money (AT Money)")) {
             assertThat(statuses).as(name).containsEntry(name, "REGISTERED");
         }
-        assertThat(count("SELECT COUNT(*) FROM country_institutions WHERE integration_status = 'ACTIVE' "
-                + "AND code <> 'test-bank'")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM country_institutions WHERE integration_status = 'ACTIVE'")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM provider_institutions WHERE institution_code <> 'test-bank'")).isZero();
 
         json(send(owner, post(CONNECTIONS), startBody("ecobank-ghana", ALL)), 409);
         json(send(owner, post(CONNECTIONS), startBody("gcb-bank", ALL)), 409);
@@ -620,10 +624,15 @@ class ConnectionIntegrationTest {
         }
 
         @Override
-        public URI authorizationPage(AuthorizedAccess access, AuthorizationRequest request) {
+        public Capabilities capabilities() {
+            return new Capabilities(365, false);
+        }
+
+        @Override
+        public ApprovalStart startAuthorization(AuthorizedAccess access, AuthorizationRequest request) {
             assertThat(request.returnTo()).hasToString("https://finwatch.test/accounts/connected");
             challenges.put("latest", request.codeChallenge());
-            return URI.create("https://bank.test/approve?state=" + request.state());
+            return new ApprovalPage(URI.create("https://bank.test/approve?state=" + request.state()));
         }
 
         @Override

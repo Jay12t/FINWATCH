@@ -1,24 +1,39 @@
 package com.finwatch.connection.application;
 
+import com.finwatch.account.application.FinancialAccountService;
+import com.finwatch.account.domain.AccountClass;
+import com.finwatch.account.domain.AccountStatus;
+import com.finwatch.account.domain.AccountType;
+import com.finwatch.account.domain.FinancialAccount;
+import com.finwatch.connection.application.Reconciliation.Comparison;
 import com.finwatch.connection.domain.ConnectionStatus;
 import com.finwatch.connection.domain.LinkedAccount;
 import com.finwatch.connection.domain.ProviderConnection;
 import com.finwatch.connection.infrastructure.JdbcConnectionRepository;
 import com.finwatch.connection.infrastructure.JdbcConnectionRepository.Attempt;
+import com.finwatch.connection.infrastructure.JdbcExternalLineRepository;
+import com.finwatch.connection.infrastructure.JdbcExternalLineRepository.Position;
 import com.finwatch.consent.application.ConsentService;
 import com.finwatch.consent.domain.Consent;
 import com.finwatch.consent.domain.ConsentPurpose;
 import com.finwatch.consent.domain.ConsentScope;
 import com.finwatch.consent.domain.ConsentStatus;
+import com.finwatch.country.application.Country;
 import com.finwatch.country.application.Country.Institution;
 import com.finwatch.country.application.Country.IntegrationStatus;
 import com.finwatch.country.application.Country.ProviderKind;
+import com.finwatch.country.application.Country.Route;
 import com.finwatch.country.application.Country.Services;
+import com.finwatch.country.application.Country.SignInType;
+import com.finwatch.country.application.Country.Stage;
 import com.finwatch.country.application.CountryService;
+import com.finwatch.country.application.InstitutionRef;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import com.finwatch.identity.application.IdentityService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import com.finwatch.providers.application.FinancialDataProvider;
+import com.finwatch.providers.application.FinancialDataProvider.ApprovalPage;
+import com.finwatch.providers.application.FinancialDataProvider.ApprovalStart;
 import com.finwatch.providers.application.FinancialDataProvider.AuthorizationAnswer;
 import com.finwatch.providers.application.FinancialDataProvider.AuthorizationRequest;
 import com.finwatch.providers.application.FinancialDataProvider.ProviderNotification;
@@ -30,6 +45,7 @@ import com.finwatch.providers.application.TokenVault;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,6 +62,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,9 +78,13 @@ public class ConnectionService {
     private static final Duration SHORTEST_WAIT = Duration.ofMinutes(1);
     private static final Set<ConnectionStatus> OPEN =
             EnumSet.complementOf(EnumSet.of(ConnectionStatus.DISCONNECTED));
+    private static final Set<AccountType> JOINABLE =
+            EnumSet.of(AccountType.BANK, AccountType.SAVINGS, AccountType.MOBILE_MONEY);
 
     private final SecureRandom random = new SecureRandom();
     private final JdbcConnectionRepository connections;
+    private final JdbcExternalLineRepository externalLines;
+    private final FinancialAccountService accounts;
     private final ConnectionGrants grants;
     private final ConnectionSync sync;
     private final ConsentService consents;
@@ -77,6 +98,8 @@ public class ConnectionService {
 
     ConnectionService(
             JdbcConnectionRepository connections,
+            JdbcExternalLineRepository externalLines,
+            FinancialAccountService accounts,
             ConnectionGrants grants,
             ConnectionSync sync,
             ConsentService consents,
@@ -88,6 +111,8 @@ public class ConnectionService {
             Optional<PlatformTransactionManager> transactions,
             @Value("${finwatch.frontend-url}") String frontendUrl) {
         this.connections = connections;
+        this.externalLines = externalLines;
+        this.accounts = accounts;
         this.grants = grants;
         this.sync = sync;
         this.consents = consents;
@@ -100,13 +125,30 @@ public class ConnectionService {
         this.returnTo = URI.create(frontendUrl.replaceAll("/+$", "") + "/accounts/connected");
     }
 
-    /** The institutions in the person's own country, with what FINWATCH can really do with each today. */
-    public List<OfferedInstitution> institutions(FinwatchUserPrincipal principal) {
-        Services services = services(principal);
+    /**
+     * The institutions of a country, with what FINWATCH can really do with each today.
+     *
+     * @param countryCode null for the person's own country
+     */
+    public List<OfferedInstitution> institutions(FinwatchUserPrincipal principal, String countryCode) {
+        Services services = services(principal, countryCode);
         return services.institutions().stream()
                 .map(institution -> new OfferedInstitution(
                         institution, statusOf(institution, services),
-                        provider(institution).map(FinancialDataProvider::scopes).orElse(Set.of())))
+                        route(institution, services, null).flatMap(route -> gateway.financialProvider(route.providerCode()))
+                                .map(FinancialDataProvider::scopes).orElse(Set.of()),
+                        route(institution, services, null).flatMap(route -> services.providers().stream()
+                                .filter(provider -> provider.code().equals(route.providerCode()))
+                                .map(Country.Provider::name).findFirst()).orElse(null)))
+                .toList();
+    }
+
+    /** The countries with listed institutions, and how many of those can be connected today. */
+    public List<OfferedCountry> countries() {
+        return countries.withInstitutions().stream()
+                .map(services -> new OfferedCountry(services.country(), services.institutions().size(),
+                        (int) services.institutions().stream()
+                                .filter(institution -> route(institution, services, null).isPresent()).count()))
                 .toList();
     }
 
@@ -117,46 +159,55 @@ public class ConnectionService {
                 .toList();
     }
 
-    /** Records the consent and returns the institution's own page, where the person signs in and approves. */
-    public URI start(
-            FinwatchUserPrincipal principal, String institutionCode, Set<ConsentScope> scopes, String policyVersion) {
-        Services services = services(principal);
+    /** Records the consent and returns what the browser needs to open the institution's own page. */
+    public ApprovalStart start(
+            FinwatchUserPrincipal principal,
+            String countryCode,
+            String institutionCode,
+            Set<ConsentScope> scopes,
+            String policyVersion) {
+        Services services = services(principal, countryCode);
         Institution institution = services.institutions().stream()
                 .filter(candidate -> candidate.code().equals(institutionCode))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Institution not found."));
-        if (statusOf(institution, services) != IntegrationStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "FINWATCH cannot connect to " + institution.name() + " now.");
-        }
+        InstitutionRef wanted = new InstitutionRef(services.country().code(), institution.code());
+        List<ProviderConnection> openBefore = connections.findOpen(principal.tenantId(), principal.userId());
+        // A connection that worked before stays with its provider. Another one would name its accounts differently.
+        String earlierProvider = openBefore.stream()
+                .filter(open -> open.institution().equals(wanted) && open.status() != ConnectionStatus.PENDING)
+                .map(ProviderConnection::providerCode).findFirst().orElse(null);
+        Route route = route(institution, services, earlierProvider)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "FINWATCH cannot connect to " + institution.name() + " now."));
         if (!scopes.contains(ConsentScope.READ_ACCOUNTS)
-                || !provider(institution).orElseThrow().scopes().containsAll(scopes)) {
+                || !gateway.financialProvider(route.providerCode()).orElseThrow().scopes().containsAll(scopes)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Choose account details, and only permissions this institution supports.");
         }
 
-        connections.findOpen(principal.tenantId(), principal.userId()).stream()
-                .filter(open -> open.providerCode().equals(institution.providerCode()))
-                .forEach(open -> clearOld(principal, open, institutionCode));
+        openBefore.forEach(open -> clearOld(principal, open, wanted, route));
         String state = secret();
         String verifier = secret();
         ProviderConnection connection = transaction.execute(status -> {
-            ProviderConnection opened = open(principal, services, institution, scopes, policyVersion);
+            ProviderConnection opened = open(principal, wanted, route, scopes, policyVersion);
             connections.startAttempt(
                     opened, hash(state), vault.seal(verifier, verifierOwner(opened.id())), ATTEMPT_MINUTES);
             connections.recordEvent(opened, "STARTED", Map.of("scopes", scopes.stream().sorted().toList()));
             return opened;
         });
         try {
-            URI page = gateway.readFinancialData(principal, connection.providerCode(), ConsentScope.READ_ACCOUNTS,
-                    (provider, access) -> provider.authorizationPage(access, new AuthorizationRequest(
-                            institution.providerReference(), scopes, returnTo, state,
+            ApprovalStart start = gateway.readFinancialData(principal, connection.providerCode(), wanted,
+                    ConsentScope.READ_ACCOUNTS,
+                    (provider, access) -> provider.startAuthorization(access, new AuthorizationRequest(
+                            route.reference(), scopes, returnTo, state,
                             Base64.getUrlEncoder().withoutPadding().encodeToString(hash(verifier)))));
-            if (!"https".equals(page.getScheme()) && !"127.0.0.1".equals(page.getHost())) {
+            if (start instanceof ApprovalPage(URI page)
+                    && !"https".equals(page.getScheme()) && !"127.0.0.1".equals(page.getHost())) {
                 throw new ProviderException(
                         ProviderException.Problem.UNUSABLE_ANSWER, "The authorization page is not secure");
             }
-            return page;
+            return start;
         } catch (ProviderException exception) {
             throw failed(principal, connection, exception);
         }
@@ -180,8 +231,8 @@ public class ConnectionService {
         ProviderGrant grant;
         try {
             String verifier = vault.open(attempt.sealedVerifier(), verifierOwner(connection.id()));
-            grant = gateway.readFinancialData(principal, connection.providerCode(), ConsentScope.READ_ACCOUNTS,
-                    (provider, access) -> provider.completeAuthorization(
+            grant = gateway.readFinancialData(principal, connection.providerCode(), connection.institution(),
+                    ConsentScope.READ_ACCOUNTS, (provider, access) -> provider.completeAuthorization(
                             access, new AuthorizationAnswer(code, issuer, returnTo, verifier)));
         } catch (ProviderException exception) {
             throw failed(principal, connection, exception);
@@ -203,24 +254,65 @@ public class ConnectionService {
         return details(owned(principal, connection.id()));
     }
 
-    /** Only chosen accounts are followed. The rest stay unread. */
-    public ConnectionDetails choose(FinwatchUserPrincipal principal, UUID connectionId, Set<UUID> accountIds) {
+    /**
+     * Only chosen accounts are followed. The rest stay unread.
+     *
+     * @param joinTo for a chosen account, the FINWATCH account the person already keeps for it. The others get a
+     *        new one
+     */
+    public ConnectionDetails choose(
+            FinwatchUserPrincipal principal, UUID connectionId, Set<UUID> accountIds, Map<UUID, UUID> joinTo) {
         ProviderConnection connection = owned(principal, connectionId);
-        Set<UUID> known = connections.findAccounts(connection).stream()
-                .map(LinkedAccount::id).collect(Collectors.toSet());
-        if (!known.containsAll(accountIds)) {
+        Map<UUID, LinkedAccount> known = connections.findAccounts(connection).stream()
+                .collect(Collectors.toMap(LinkedAccount::id, account -> account));
+        if (!known.keySet().containsAll(accountIds) || !accountIds.containsAll(joinTo.keySet())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose accounts from this connection.");
         }
-        connections.choose(connection, accountIds);
-        connections.recordEvent(connection, "ACCOUNTS_CHOSEN", Map.of("accounts", accountIds.size()));
-        return update(principal, connectionId);
+        joinTo.forEach((id, financialAccountId) -> requireJoinable(connection, known.get(id), financialAccountId));
+        try {
+            transaction.executeWithoutResult(status -> {
+                joinTo.forEach((id, financialAccountId) -> connections.join(connection, id, financialAccountId));
+                connections.choose(connection, accountIds);
+                connections.recordEvent(connection, "ACCOUNTS_CHOSEN",
+                        Map.of("accounts", accountIds.size(), "joined", joinTo.size()));
+            });
+        } catch (DuplicateKeyException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That FINWATCH account already follows another one.");
+        }
+        // A joined account has never been read, although it already has its FINWATCH account.
+        return update(principal, connectionId,
+                joinTo.keySet().stream().anyMatch(id -> known.get(id).financialAccountId() == null));
+    }
+
+    private void requireJoinable(ProviderConnection connection, LinkedAccount linked, UUID financialAccountId) {
+        if (financialAccountId.equals(linked.financialAccountId())) {
+            return;
+        }
+        if (linked.financialAccountId() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, linked.name() + " already has a FINWATCH account.");
+        }
+        FinancialAccount account;
+        try {
+            account = accounts.get(connection.tenantId(), financialAccountId);
+        } catch (FinancialAccountService.AccountNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose one of your own accounts.");
+        }
+        if (account.status() != AccountStatus.ACTIVE || account.accountClass() != AccountClass.ASSET
+                || !account.currency().equals(linked.currency()) || !JOINABLE.contains(account.type())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose an active bank, savings or mobile money account in " + linked.currency() + ".");
+        }
     }
 
     public ConnectionDetails update(FinwatchUserPrincipal principal, UUID connectionId) {
+        return update(principal, connectionId, false);
+    }
+
+    private ConnectionDetails update(FinwatchUserPrincipal principal, UUID connectionId, boolean joined) {
         ProviderConnection connection = owned(principal, connectionId);
         boolean recent = connection.lastSyncedAt() != null && connection.lastError() == null
                 && connection.lastSyncedAt().isAfter(Instant.now().minus(SHORTEST_WAIT));
-        boolean somethingNew = connection.updateWaiting() || connections.findAccounts(connection).stream()
+        boolean somethingNew = joined || connection.updateWaiting() || connections.findAccounts(connection).stream()
                 .anyMatch(account -> account.chosen() && account.financialAccountId() == null);
         if (connection.status() == ConnectionStatus.ACTIVE && (somethingNew || !recent)) {
             sync.run(principal, connection);
@@ -247,38 +339,38 @@ public class ConnectionService {
 
     private ProviderConnection open(
             FinwatchUserPrincipal principal,
-            Services services,
-            Institution institution,
+            InstitutionRef institution,
+            Route route,
             Set<ConsentScope> scopes,
             String policyVersion) {
         UUID tenantId = principal.tenantId();
         UUID userId = principal.userId();
         Optional<ProviderConnection> existing = connections.findOpen(tenantId, userId).stream()
-                .filter(open -> open.providerCode().equals(institution.providerCode()))
+                .filter(open -> open.institution().equals(institution))
                 .findFirst();
         if (existing.isPresent()) {
             ProviderConnection connection = existing.get();
             Consent consent = consents.get(tenantId, userId, connection.consentId());
-            boolean working = connection.status() == ConnectionStatus.ACTIVE && consent.status() == ConsentStatus.ACTIVE;
-            if (working || !connection.institutionCode().equals(institution.code())) {
+            if (connection.status() == ConnectionStatus.ACTIVE && consent.status() == ConsentStatus.ACTIVE) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Disconnect " + connection.institutionName() + " before connecting again.");
             }
             consents.revoke(tenantId, userId, consent.id());
         }
-        Consent consent = consents.grant(tenantId, userId, institution.providerCode(),
+        Consent consent = consents.grant(tenantId, userId, route.providerCode(), institution,
                 ConsentPurpose.FINANCIAL_DATA_ACCESS, scopes, policyVersion);
         existing.ifPresent(connection -> connections.renew(connection, consent.id()));
         return owned(principal, existing.map(ProviderConnection::id).orElseGet(() -> connections.create(
-                tenantId, userId, consent.id(), institution.providerCode(), services.country().code(),
-                institution.code())));
+                tenantId, userId, consent.id(), route.providerCode(), institution.countryCode(), institution.code())));
     }
 
     /** An unfinished visit elsewhere is dropped, and old tokens never continue under a new consent. */
-    private void clearOld(FinwatchUserPrincipal principal, ProviderConnection open, String institutionCode) {
-        if (open.status() == ConnectionStatus.PENDING && !open.institutionCode().equals(institutionCode)) {
+    private void clearOld(
+            FinwatchUserPrincipal principal, ProviderConnection open, InstitutionRef wanted, Route route) {
+        boolean same = open.institution().equals(wanted) && open.providerCode().equals(route.providerCode());
+        if (open.status() == ConnectionStatus.PENDING && !same) {
             end(principal, open);
-        } else if (open.status() == ConnectionStatus.ACTIVE
+        } else if (same && open.status() == ConnectionStatus.ACTIVE
                 && consents.get(open.tenantId(), open.userId(), open.consentId()).status() != ConsentStatus.ACTIVE) {
             grants.endPermission(open);
         }
@@ -307,9 +399,18 @@ public class ConnectionService {
     }
 
     private ConnectionDetails details(ProviderConnection connection) {
+        Map<UUID, Position> positions = externalLines.findPositions(connection.tenantId());
+        List<LinkedAccount> linked = connections.findAccounts(connection);
+        Map<UUID, Comparison> comparisons = new HashMap<>();
+        for (LinkedAccount account : linked) {
+            Comparison comparison = account.financialAccountId() == null ? null
+                    : Reconciliation.compare(account, positions.get(account.financialAccountId()));
+            if (comparison != null) {
+                comparisons.put(account.id(), comparison);
+            }
+        }
         return new ConnectionDetails(connection,
-                consents.get(connection.tenantId(), connection.userId(), connection.consentId()),
-                connections.findAccounts(connection));
+                consents.get(connection.tenantId(), connection.userId(), connection.consentId()), linked, comparisons);
     }
 
     private ProviderConnection owned(FinwatchUserPrincipal principal, UUID connectionId) {
@@ -317,7 +418,10 @@ public class ConnectionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Connection not found."));
     }
 
-    private Services services(FinwatchUserPrincipal principal) {
+    private Services services(FinwatchUserPrincipal principal, String countryCode) {
+        if (countryCode != null) {
+            return countries.services(countryCode);
+        }
         return identity.residence(principal.userId()).map(Residence::countryCode).map(countries::services)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.CONFLICT, "Choose your country in Settings first."));
@@ -325,18 +429,30 @@ public class ConnectionService {
 
     /** Never says that an institution can be connected unless every part it needs is in place. */
     private IntegrationStatus statusOf(Institution institution, Services services) {
-        if (institution.status() != IntegrationStatus.ACTIVE) {
-            return institution.status();
+        if (route(institution, services, null).isPresent()) {
+            return IntegrationStatus.ACTIVE;
         }
-        boolean offered = services.providers().stream().anyMatch(provider ->
-                provider.kind() == ProviderKind.FINANCIAL_DATA && provider.code().equals(institution.providerCode()));
-        boolean ready = offered && vault.ready() && provider(institution).filter(FinancialDataProvider::ready).isPresent()
-                && health.isAnswering(institution.providerCode());
-        return ready ? IntegrationStatus.ACTIVE : IntegrationStatus.TEMPORARILY_UNAVAILABLE;
+        boolean promised = institution.status() == IntegrationStatus.ACTIVE || institution.routes().stream()
+                .anyMatch(route -> route.stage() == Stage.PRODUCTION || route.stage() == Stage.SUSPENDED);
+        return promised ? IntegrationStatus.TEMPORARILY_UNAVAILABLE : institution.status();
     }
 
-    private Optional<FinancialDataProvider> provider(Institution institution) {
-        return Optional.ofNullable(institution.providerCode()).flatMap(gateway::financialProvider);
+    /**
+     * The preferred provider that works now and lets people sign in on the institution's own page.
+     *
+     * @param onlyProvider the only one to consider, or null
+     */
+    private Optional<Route> route(Institution institution, Services services, String onlyProvider) {
+        return institution.routes().stream()
+                .filter(route -> route.stage() == Stage.PRODUCTION
+                        && (onlyProvider == null || onlyProvider.equals(route.providerCode()))
+                        && vault.ready()
+                        && services.providers().stream().anyMatch(provider -> provider.kind() == ProviderKind.FINANCIAL_DATA
+                                && provider.signIn() == SignInType.BANK_PAGE
+                                && provider.code().equals(route.providerCode()))
+                        && gateway.financialProvider(route.providerCode()).filter(FinancialDataProvider::ready).isPresent()
+                        && health.isAnswering(route.providerCode()))
+                .findFirst();
     }
 
     private static String verifierOwner(UUID connectionId) {
@@ -358,9 +474,20 @@ public class ConnectionService {
     }
 
     /** @param scopes what can be asked for, empty when there is no working integration */
-    public record OfferedInstitution(Institution institution, IntegrationStatus status, Set<ConsentScope> scopes) {
+    /** @param providerName the company that would read the data for FINWATCH, or null when nothing can be connected */
+    public record OfferedInstitution(
+            Institution institution, IntegrationStatus status, Set<ConsentScope> scopes, String providerName) {
     }
 
-    public record ConnectionDetails(ProviderConnection connection, Consent consent, List<LinkedAccount> accounts) {
+    /** @param connectable how many of them work today */
+    public record OfferedCountry(Country country, int institutions, int connectable) {
+    }
+
+    /** @param comparisons the balances of each followed account, by the linked account's ID */
+    public record ConnectionDetails(
+            ProviderConnection connection,
+            Consent consent,
+            List<LinkedAccount> accounts,
+            Map<UUID, Comparison> comparisons) {
     }
 }

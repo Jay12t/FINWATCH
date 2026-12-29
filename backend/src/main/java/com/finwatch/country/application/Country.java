@@ -12,12 +12,23 @@ public record Country(String code, String alpha3Code, String name, String dialli
     public record IdentityDocument(String type, String name) {
     }
 
-    public record Provider(String code, String name, ProviderKind kind) {
+    /** Where people type their bank login. FINWATCH offers only the first. */
+    public enum SignInType { BANK_PAGE, PROVIDER_PAGE }
+
+    /** How far a provider has been checked. Only {@code PRODUCTION} can be connected. */
+    public enum Stage { UNSUPPORTED, RESEARCH, SANDBOX, UAT, PRODUCTION, SUSPENDED }
+
+    /** @param signIn null when it is not known, or not needed */
+    public record Provider(String code, String name, ProviderKind kind, SignInType signIn) {
+    }
+
+    /** @param reference how the provider names the institution, or null */
+    public record Route(String providerCode, String reference, Stage stage) {
     }
 
     public enum InstitutionKind { BANK, MOBILE_MONEY }
 
-    /** How far FINWATCH has come with an institution. Only {@code ACTIVE} means it can be connected. */
+    /** What people are told about an institution. {@code ACTIVE} comes only from a working route, never from this list. */
     public enum IntegrationStatus {
         /** Only a name. FINWATCH has no way to connect to it. */
         REGISTERED,
@@ -32,16 +43,15 @@ public record Country(String code, String alpha3Code, String name, String dialli
     /**
      * An institution people in a country use.
      *
-     * @param providerCode who FINWATCH reads its data from, or null
-     * @param providerReference how that provider names the institution, or null
+     * @param status what to say while no route works
+     * @param routes the providers that can serve it, the preferred one first
      */
     public record Institution(
             InstitutionKind kind,
             String name,
             String code,
             IntegrationStatus status,
-            String providerCode,
-            String providerReference) {
+            List<Route> routes) {
     }
 
     /** What FINWATCH can offer in a country today, using only enabled configuration. */

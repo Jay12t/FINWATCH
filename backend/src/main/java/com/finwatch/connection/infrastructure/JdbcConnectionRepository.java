@@ -72,6 +72,19 @@ public class JdbcConnectionRepository {
                 (rs, rowNum) -> connection(rs), bytes(tenantId), bytes(userId), bytes(id)).stream().findFirst();
     }
 
+    /** Locks every open connection of a person in one order, so that only one matching runs at a time. */
+    public void lockAll(UUID tenantId, UUID userId) {
+        jdbcTemplate.query("SELECT id FROM provider_connections WHERE tenant_id = ? AND user_id = ? "
+                        + "AND status <> 'DISCONNECTED' ORDER BY id FOR UPDATE", rs -> { }, bytes(tenantId), bytes(userId));
+    }
+
+    /** Follows an account the person already had. */
+    public void join(ProviderConnection connection, UUID linkedAccountId, UUID financialAccountId) {
+        jdbcTemplate.update("UPDATE linked_accounts SET financial_account_id = ? WHERE tenant_id = ? "
+                        + "AND connection_id = ? AND id = ? AND financial_account_id IS NULL",
+                bytes(financialAccountId), bytes(connection.tenantId()), bytes(connection.id()), bytes(linkedAccountId));
+    }
+
     /** Connections that still hold tokens although their consent has ended. */
     public List<ProviderConnection> findWithEndedConsent() {
         return jdbcTemplate.query(SELECT
@@ -190,12 +203,12 @@ public class JdbcConnectionRepository {
 
     public void saveAccount(ProviderConnection connection, LinkedAccount account) {
         jdbcTemplate.update("UPDATE linked_accounts SET financial_account_id = ?, reported_balance = ?, "
-                        + "available_balance = ?, balance_as_of = FROM_UNIXTIME(?), synced_through = ? "
+                        + "available_balance = ?, balance_as_of = FROM_UNIXTIME(?), synced_through = ?, sealed_position = ? "
                         + "WHERE tenant_id = ? AND id = ?",
                 account.financialAccountId() == null ? null : bytes(account.financialAccountId()),
                 account.reportedBalance(), account.availableBalance(),
                 account.balanceAsOf() == null ? null : seconds(account.balanceAsOf()), account.syncedThrough(),
-                bytes(connection.tenantId()), bytes(account.id()));
+                account.sealedPosition(), bytes(connection.tenantId()), bytes(account.id()));
     }
 
     /** False when this notification was handled before. */
@@ -246,6 +259,7 @@ public class JdbcConnectionRepository {
                 uuid(rs.getBytes("user_id")),
                 uuid(rs.getBytes("consent_id")),
                 rs.getString("provider_code"),
+                rs.getString("country_code"),
                 rs.getString("institution_code"),
                 rs.getString("institution_name"),
                 ConnectionStatus.valueOf(rs.getString("status")),
@@ -269,7 +283,8 @@ public class JdbcConnectionRepository {
                 rs.getBigDecimal("reported_balance"),
                 rs.getBigDecimal("available_balance"),
                 instant(rs.getBigDecimal("balance_seconds")),
-                rs.getObject("synced_through", LocalDate.class));
+                rs.getObject("synced_through", LocalDate.class),
+                rs.getString("sealed_position"));
     }
 
     private static BigDecimal seconds(Instant instant) {

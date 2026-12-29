@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   getConsentTerms,
+  listConnectableCountries,
   listInstitutions,
   startConnection,
+  type ConnectableCountry,
   type ConnectableInstitution,
   type ConsentTerms,
   type IntegrationStatus,
@@ -38,6 +40,8 @@ const permissions: [Permission, string, string][] = [
 ];
 
 interface ConnectDialogProps {
+  /** The person's own country, or that of the institution to approve again. */
+  countryCode?: string;
   /** Starts at this institution, to approve it again. */
   institutionCode?: string;
   onClose: () => void;
@@ -48,12 +52,15 @@ interface ConnectDialogProps {
 }
 
 export function ConnectDialog({
+  countryCode = "",
   institutionCode = "",
   onClose,
   onAddByHand,
   onImportStatement,
   onLeave = (address) => window.location.assign(address),
 }: ConnectDialogProps) {
+  const [countries, setCountries] = useState<ConnectableCountry[] | null>(null);
+  const [country, setCountry] = useState(countryCode);
   const [institutions, setInstitutions] = useState<ConnectableInstitution[] | null>(null);
   const [terms, setTerms] = useState<ConsentTerms | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -64,11 +71,12 @@ export function ConnectDialog({
 
   useEffect(() => {
     let current = true;
-    Promise.all([listInstitutions(), getConsentTerms()]).then(
-      ([list, consentTerms]) => {
+    // Without the countries, the person's own one still works.
+    Promise.all([getConsentTerms(), listConnectableCountries().catch(() => [])]).then(
+      ([consentTerms, list]) => {
         if (!current) return;
-        setInstitutions(list);
         setTerms(consentTerms);
+        setCountries(list);
       },
       (error: unknown) => {
         if (current) setLoadError(error instanceof Error ? error.message : "The list could not be loaded.");
@@ -79,18 +87,47 @@ export function ConnectDialog({
     };
   }, []);
 
+  useEffect(() => {
+    let current = true;
+    setInstitutions(null);
+    setLoadError("");
+    listInstitutions(country).then(
+      (list) => {
+        if (current) setInstitutions(list);
+      },
+      (error: unknown) => {
+        if (current) setLoadError(error instanceof Error ? error.message : "The list could not be loaded.");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [country]);
+
+  function chooseCountry(next: string) {
+    setCountry(next);
+    setCode("");
+    setSearch("");
+  }
+
   const institution = institutions?.find((item) => item.code === code);
   const asked = allowed.filter((permission) => institution?.scopes.includes(permission));
 
   if (!open || !institution) {
     const wanted = search.trim().toLowerCase();
     const shown = (institutions ?? []).filter((item) => item.name.toLowerCase().includes(wanted));
-    if (institutions && !institutions.some((item) => item.status === "ACTIVE")) {
-      return <ComingSoon institutions={institutions} {...{ onAddByHand, onClose, onImportStatement }} />;
+    const countryChoice = countries && countries.length > 1
+      ? <CountryChoice countries={countries} onChange={chooseCountry} value={country} /> : null;
+    const somewhere = countries?.some((item) => item.connectable > 0);
+    const here = institutions?.some((item) => item.status === "ACTIVE");
+    if (countries && !loadError && !somewhere && !here && (institutions || country !== countryCode)) {
+      return (
+        <ComingSoon {...{ institutions, onAddByHand, onClose, onImportStatement }}>{countryChoice}</ComingSoon>
+      );
     }
     return (
       <FormDialog
-        eyebrow="CONNECT"
+        eyebrow="STEP 1 OF 3"
         onClose={onClose}
         onSubmit={async () => setOpen(true)}
         page
@@ -99,8 +136,9 @@ export function ConnectDialog({
         validate={() => institution ? null : "Choose an institution first."}
       >
         <div className="connect-step transaction-form-wide">
+          {countryChoice}
           {loadError ? <p className="form-error-message" role="alert">{loadError}</p>
-            : !institutions ? <Loading label="Loading institutions…" /> : (
+            : !institutions || !countries ? <Loading label="Loading institutions…" /> : (
               <>
                 <TextField
                   autoComplete="off"
@@ -111,7 +149,9 @@ export function ConnectDialog({
                   value={search}
                 />
                 {(["BANK", "MOBILE_MONEY"] as const).map((kind) => {
-                  const group = shown.filter((item) => item.kind === kind);
+                  // The ones that work today come first.
+                  const group = shown.filter((item) => item.kind === kind)
+                    .sort((one, other) => Number(other.status === "ACTIVE") - Number(one.status === "ACTIVE"));
                   return group.length > 0 && (
                     <fieldset className="connect-group" key={kind}>
                       <legend>{kind === "BANK" ? "Banks" : "Mobile money"}</legend>
@@ -130,7 +170,8 @@ export function ConnectDialog({
                     </fieldset>
                   );
                 })}
-                {shown.length === 0 && <p className="connect-note">No institution matches that name.</p>}
+                {shown.length === 0 && <p className="connect-note">{institutions.length === 0
+                  ? "No bank or mobile money service is listed here yet." : "No institution matches that name."}</p>}
               </>
             )}
         </div>
@@ -165,14 +206,15 @@ export function ConnectDialog({
 
   return (
     <FormDialog
-      eyebrow="CONNECT"
+      eyebrow="STEP 2 OF 3"
       onBack={() => setOpen(false)}
       onClose={onClose}
-      onSubmit={async () => onLeave(await startConnection(institution.code, asked, terms?.policyVersion ?? ""))}
+      onSubmit={async () => onLeave(
+        await startConnection(institution.code, asked, terms?.policyVersion ?? "", country))}
       page
       submitLabel={`Continue to ${institution.name}`}
       title={`What may FINWATCH read from ${institution.name}?`}
-      validate={() => null}
+      validate={() => terms ? null : "The permission terms could not be loaded. Close this and try again."}
     >
       <div className="connect-step transaction-form-wide">
         {permissions.filter(([permission]) => institution.scopes.includes(permission)).map(([permission, name, detail]) => (
@@ -194,6 +236,10 @@ export function ConnectDialog({
         <ul className="connect-promises">
           <li>You sign in on {institution.name}’s own page. FINWATCH never asks for your password, PIN or one-time code.</li>
           <li>FINWATCH can only read. It cannot move your money.</li>
+          {institution.providerName && institution.providerName !== institution.name && (
+            <li>{institution.providerName} reads the data from {institution.name} and passes it to FINWATCH.</li>
+          )}
+          <li>You choose the accounts next. Nothing is read from the others.</li>
           <li>The permission ends after {terms?.lifetimeDays} days, or as soon as you disconnect.</li>
           <li>By continuing you agree to this use of your data under the <a href="/privacy" target="_blank">privacy policy</a>.</li>
         </ul>
@@ -203,8 +249,10 @@ export function ConnectDialog({
 }
 
 /** Shown while no institution works: what connecting will do, and how to bring records in today. */
-function ComingSoon({ institutions, onAddByHand, onClose, onImportStatement }: {
-  institutions: ConnectableInstitution[];
+function ComingSoon({ children, institutions, onAddByHand, onClose, onImportStatement }: {
+  /** The choice of another country. */
+  children: ReactNode;
+  institutions: ConnectableInstitution[] | null;
 } & Pick<ConnectDialogProps, "onAddByHand" | "onClose" | "onImportStatement">) {
   return (
     <FormDialog
@@ -260,12 +308,37 @@ function ComingSoon({ institutions, onAddByHand, onClose, onImportStatement }: {
         </section>
         <details>
           <summary>Where each one stands</summary>
-          <ul className="connect-standing">{institutions.map((item) => (
-            <li key={item.code}><span>{item.name}</span><StatusBadge status={item.status} /></li>
-          ))}</ul>
+          {children}
+          {institutions ? (
+            <ul className="connect-standing">{institutions.map((item) => (
+              <li key={item.code}><span>{item.name}</span><StatusBadge status={item.status} /></li>
+            ))}</ul>
+          ) : <Loading label="Loading institutions…" />}
         </details>
       </div>
     </FormDialog>
+  );
+}
+
+function CountryChoice({ countries, onChange, value }: {
+  countries: ConnectableCountry[];
+  onChange: (code: string) => void;
+  value: string;
+}) {
+  const listed = countries.some((item) => item.code === value);
+  return (
+    <div className="form-field">
+      <label className="field-label" htmlFor="connect-country">Country of the bank</label>
+      <select
+        className="select-control"
+        id="connect-country"
+        onChange={(event) => onChange(event.target.value)}
+        value={listed ? value : ""}
+      >
+        {!listed && <option disabled value="">Choose a country</option>}
+        {countries.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+      </select>
+    </div>
   );
 }
 

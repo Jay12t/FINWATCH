@@ -242,6 +242,13 @@ class AccountDeletionIntegrationTest {
         jdbcTemplate.update("INSERT INTO linked_accounts (id, tenant_id, connection_id, sealed_provider_id, name, "
                         + "account_type, currency, financial_account_id) VALUES (?, ?, ?, 'x:', 'Bank', 'BANK', 'GHS', ?)",
                 bytes(UUID.randomUUID()), bytes(principal.tenantId()), connection, bytes(UUID.fromString(account)));
+        jdbcTemplate.update("INSERT INTO external_transactions (id, tenant_id, connection_id, financial_account_id, "
+                        + "source_hash, amount, currency, occurred_on, status) VALUES (?, ?, ?, ?, ?, 1, 'GHS', '2026-01-01', 'NEW')",
+                bytes(UUID.randomUUID()), bytes(principal.tenantId()), connection, bytes(UUID.fromString(account)),
+                java.util.Arrays.copyOf(bytes(UUID.randomUUID()), 32));
+        jdbcTemplate.update("INSERT INTO external_balances (id, tenant_id, connection_id, financial_account_id, "
+                        + "current_balance, currency, reported_at) VALUES (?, ?, ?, ?, 1, 'GHS', NOW(6))",
+                bytes(UUID.randomUUID()), bytes(principal.tenantId()), connection, bytes(UUID.fromString(account)));
         jdbcTemplate.update("INSERT INTO provider_connection_events (id, tenant_id, connection_id, event_type, details) "
                 + "VALUES (?, ?, ?, 'STARTED', '{}')", bytes(UUID.randomUUID()), bytes(principal.tenantId()), connection);
         for (String table : List.of("email_verification_tokens", "password_reset_tokens")) {

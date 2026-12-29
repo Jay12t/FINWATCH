@@ -4,6 +4,7 @@ import com.finwatch.consent.application.AuthorizedAccess;
 import com.finwatch.consent.application.ConsentAuthorizationService;
 import com.finwatch.consent.domain.ConsentPurpose;
 import com.finwatch.consent.domain.ConsentScope;
+import com.finwatch.country.application.InstitutionRef;
 import com.finwatch.identity.application.FinwatchUserPrincipal;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -29,16 +30,17 @@ public class ProviderGateway {
             FinwatchUserPrincipal principal,
             String providerCode,
             BiFunction<IdentityVerificationProvider, AuthorizedAccess, T> operation) {
-        return call(principal, providerCode, IdentityVerificationProvider.class,
+        return call(principal, providerCode, null, IdentityVerificationProvider.class,
                 ConsentPurpose.IDENTITY_VERIFICATION, ConsentScope.VERIFY_IDENTITY, operation);
     }
 
     public <T> T readFinancialData(
             FinwatchUserPrincipal principal,
             String providerCode,
+            InstitutionRef institution,
             ConsentScope scope,
             BiFunction<FinancialDataProvider, AuthorizedAccess, T> operation) {
-        return call(principal, providerCode, FinancialDataProvider.class,
+        return call(principal, providerCode, institution, FinancialDataProvider.class,
                 ConsentPurpose.FINANCIAL_DATA_ACCESS, scope, operation);
     }
 
@@ -57,11 +59,12 @@ public class ProviderGateway {
     private <P extends IntegrationProvider, T> T call(
             FinwatchUserPrincipal principal,
             String providerCode,
+            InstitutionRef institution,
             Class<P> type,
             ConsentPurpose purpose,
             ConsentScope scope,
             BiFunction<P, AuthorizedAccess, T> operation) {
-        AuthorizedAccess access = authorization.authorize(principal, providerCode, purpose, scope);
+        AuthorizedAccess access = authorization.authorize(principal, providerCode, institution, purpose, scope);
         P adapter = find(providerCode, type)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE, "This provider is not available."));

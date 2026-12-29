@@ -10,6 +10,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -27,12 +28,18 @@ public interface FinancialDataProvider extends IntegrationProvider {
     /** What this provider can supply. FINWATCH asks for nothing else. */
     Set<ConsentScope> scopes();
 
-    /** The page on the institution's side where the person signs in and approves. */
-    URI authorizationPage(AuthorizedAccess access, AuthorizationRequest request);
+    Capabilities capabilities();
+
+    /** What the person's browser needs to let them sign in and approve. */
+    ApprovalStart startAuthorization(AuthorizedAccess access, AuthorizationRequest request);
 
     ProviderGrant completeAuthorization(AuthorizedAccess access, AuthorizationAnswer answer);
 
-    ProviderGrant refresh(AuthorizedAccess access, ProviderGrant grant);
+    /** A provider whose access is not renewed keeps this, so the person is asked to approve again. */
+    default ProviderGrant refresh(AuthorizedAccess access, ProviderGrant grant) {
+        throw new ProviderException(
+                ProviderException.Problem.AUTHORIZATION_ENDED, "This provider does not renew its permissions");
+    }
 
     /** Needs no consent, because it is used when the consent has ended. */
     void revoke(ProviderGrant grant);
@@ -41,13 +48,39 @@ public interface FinancialDataProvider extends IntegrationProvider {
 
     ProviderBalance balance(AuthorizedAccess access, ProviderGrant grant, String providerAccountId);
 
-    /** {@code cursor} is null for the first page. */
+    /**
+     * @param cursor null for the first page, except that an incremental provider first gets the position that
+     *        its last answer gave
+     */
     TransactionPage transactions(
             AuthorizedAccess access, ProviderGrant grant, String providerAccountId, LocalDate from, String cursor);
 
     /** The notification, if it is genuine and recent. Empty also when the provider sends none. */
     default Optional<ProviderNotification> verifyNotification(HttpHeaders headers, byte[] body) {
         return Optional.empty();
+    }
+
+    /**
+     * @param historyDays how far back the provider can read
+     * @param incremental true when it continues from a saved position and names the lines it withdrew. False when
+     *        it returns every line of the period, so that a missing one has been withdrawn
+     */
+    record Capabilities(int historyDays, boolean incremental) {
+    }
+
+    sealed interface ApprovalStart {
+    }
+
+    /** A page on the institution's or provider's own site. */
+    record ApprovalPage(URI page) implements ApprovalStart {
+    }
+
+    /**
+     * Settings for the provider's own window, for a provider that opens the institution's page from there.
+     *
+     * @param settings reach the browser, so they must never hold a secret
+     */
+    record ApprovalWindow(Map<String, String> settings) implements ApprovalStart {
     }
 
     /**
@@ -59,7 +92,10 @@ public interface FinancialDataProvider extends IntegrationProvider {
             String institutionReference, Set<ConsentScope> scopes, URI returnTo, String state, String codeChallenge) {
     }
 
-    /** @param issuer who says it answered, or null */
+    /**
+     * @param code the one-time code or reference that the approval produced
+     * @param issuer who says it answered, or null
+     */
     record AuthorizationAnswer(String code, String issuer, URI returnTo, String codeVerifier) {
         @Override
         public String toString() {
@@ -98,8 +134,16 @@ public interface FinancialDataProvider extends IntegrationProvider {
             boolean pending) {
     }
 
-    /** {@code nextCursor} is null on the last page. */
-    record TransactionPage(List<ProviderTransaction> transactions, String nextCursor) {
+    /**
+     * @param removed IDs of lines the provider withdrew. Always empty unless it is incremental
+     * @param nextCursor null on the last page
+     * @param position where to continue next time. Only on the last page of an incremental provider
+     */
+    record TransactionPage(
+            List<ProviderTransaction> transactions, List<String> removed, String nextCursor, String position) {
+        public TransactionPage(List<ProviderTransaction> transactions, String nextCursor) {
+            this(transactions, List.of(), nextCursor, null);
+        }
     }
 
     /** @param grantReference matches {@link ProviderGrant#reference()} */

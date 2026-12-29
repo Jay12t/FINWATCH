@@ -7,6 +7,7 @@ vi.mock("./api/connectionApi", async (original) => ({
   ...(await original<typeof import("./api/connectionApi")>()),
   listConnections: async () => [],
   listInstitutions: async () => [],
+  listConnectableCountries: async () => [],
 }));
 
 /** A closed form leaves its place in the browser history a moment later. */

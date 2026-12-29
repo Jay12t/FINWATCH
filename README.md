@@ -79,7 +79,7 @@ open it, because it is not on the internet yet.
 | Income and expenses | Working | Categories, filters, and reversal instead of editing |
 | Transfers between your own accounts | Working | Both accounts must use the same currency |
 | Savings goals | Working | Add, withdraw, pause, complete |
-| Statement import | Working | Reads PDF, Excel and CSV statements in the browser; you check every line before saving |
+| Statement import | Working | Reads PDF, Excel and CSV statements in the browser; suggests a category for each line; you check every line before saving |
 | Overview, reports and insights | Working | Built only from your own records; reports for any period download as CSV |
 | Delete account | Working | Erases the person's records from the live database |
 | Phone layouts, light and dark themes | Working | |

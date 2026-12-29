@@ -7,16 +7,24 @@ import {
   type ImportResult,
   type LineStatus,
 } from "../api/statementApi";
-import type { TransactionCategory } from "../api/transactionApi";
+import {
+  createCategory,
+  listCategories,
+  listTransactions,
+  type EntryType,
+  type TransactionCategory,
+} from "../api/transactionApi";
 import { formatDate, localDate } from "../utils/dates";
 import { addMoney, formatMoney, isZeroMoney, subtractMoney } from "../utils/money";
 import { openStatement, type StatementTable } from "../utils/statement";
+import { learnFrom, newCategoryName, suggestCategory, type PastChoices } from "../utils/statement/categories";
 import { readLines, usable, type Columns, type DateOrder, type ReadStatement, type Role, type StatementLine } from "../utils/statement/lines";
 import { Button } from "./Button";
 import { FormDialog } from "./FormDialog";
 import { Icon } from "./Icon";
 
 const shownAtOnce = 50;
+const learnedPages = 3;
 
 const askedRoles: [Role, string][] = [
   ["date", "Date"],
@@ -30,6 +38,8 @@ const askedRoles: [Role, string][] = [
 interface ReviewLine extends StatementLine {
   chosen: boolean;
   categoryId: string | null;
+  /** FINWATCH chose the category, and the person has not changed it. */
+  suggested: boolean;
   status: LineStatus;
 }
 
@@ -41,7 +51,7 @@ interface StatementImportProps {
   onImported: (result: ImportResult, account: FinancialAccount) => void;
 }
 
-export function StatementImport({ accounts, categories, initialAccountId, onClose, onImported }: StatementImportProps) {
+export function StatementImport({ accounts, categories: savedCategories, initialAccountId, onClose, onImported }: StatementImportProps) {
   const [accountId, setAccountId] = useState(
     accounts.some((account) => account.id === initialAccountId) ? initialAccountId : accounts[0]?.id ?? "",
   );
@@ -55,6 +65,8 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
   const [keepBalance, setKeepBalance] = useState(false);
   const [checking, setChecking] = useState(false);
   const [dateError, setDateError] = useState("");
+  const [categories, setCategories] = useState(savedCategories);
+  const [past, setPast] = useState<PastChoices | null>(null);
 
   const account = accounts.find((candidate) => candidate.id === accountId);
   const chosen = lines.filter((line) => line.chosen);
@@ -68,6 +80,16 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
     );
   }
 
+  /** Only a help, so the import goes on without it. */
+  async function learn(): Promise<PastChoices> {
+    if (past || categories.length === 0) return past ?? new Map();
+    const recent = await Promise.all(Array.from({ length: learnedPages }, (_, page) =>
+      listTransactions({ accountId: "", type: "", page, size: 100 }).then(({ items }) => items, () => [])));
+    const learned = learnFrom(recent.flat());
+    setPast(learned);
+    return learned;
+  }
+
   async function review(opened: StatementTable, using: Columns, order?: DateOrder) {
     const result = readLines(opened.rows, using, order);
     if (result.lines.length === 0) {
@@ -76,10 +98,10 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
     if (result.lines.length > maxStatementLines) {
       throw new Error(`This statement has ${result.lines.length} transactions. Choose a shorter period, with up to ${maxStatementLines}.`);
     }
-    const statuses = await checkStatement(accountId, result.lines);
+    const [statuses, learned] = await Promise.all([checkStatement(accountId, result.lines), learn()]);
     const found = result.lines.map((line, index): ReviewLine => ({
       ...line,
-      categoryId: null,
+      ...suggestion(line.type, line.description, learned),
       status: statuses[index],
       chosen: statuses[index] === "NEW" && line.occurredOn <= localDate(),
     }));
@@ -88,6 +110,11 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
     setShown(shownAtOnce);
     setKeepBalance(balanceAlreadyRight(found.filter((line) => line.chosen), result.closingBalance));
     setStep("review");
+  }
+
+  function suggestion(type: EntryType, description: string, learned = past ?? new Map<string, string>()) {
+    const categoryId = suggestCategory(type, description, categories, learned);
+    return { categoryId, suggested: categoryId !== null };
   }
 
   /** A balance typed in when the account was added usually includes everything before that day. */
@@ -116,6 +143,29 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
     setLines((current) => current.map((line) => line.source === source ? { ...line, ...changes } : line));
   }
 
+  /** Creates the new categories that ticked lines use. They stay created if saving then fails. */
+  async function withSavedCategories(): Promise<ReviewLine[]> {
+    const saved = new Map<string, string>();
+    let known = categories;
+    for (const { type, categoryId } of chosen) {
+      const name = newCategoryName(categoryId);
+      if (!name || saved.has(categoryId!)) continue;
+      const created = await createCategory(type, name).catch(async (error: unknown) => {
+        // It may have been added in another window.
+        const same = (await listCategories()).find((category) => category.kind === type && category.name === name);
+        if (!same) throw error;
+        return same;
+      });
+      saved.set(categoryId!, created.id);
+      known = [...known, created];
+    }
+    if (saved.size === 0) return chosen;
+    const replaced = lines.map((line) => ({ ...line, categoryId: saved.get(line.categoryId ?? "") ?? line.categoryId }));
+    setCategories(known);
+    setLines(replaced);
+    return replaced.filter((line) => line.chosen);
+  }
+
   function validate(): string | null {
     if (step === "file") return !account ? "Choose an account." : !file ? "Choose your statement file." : null;
     if (step === "columns") {
@@ -138,10 +188,13 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
       await review(table!, columns);
     } else {
       onImported(await importStatement({
-        accountId, currency: account!.currency, keepBalance, lines: chosen,
+        accountId, currency: account!.currency, keepBalance, lines: await withSavedCategories(),
       }), account!);
     }
   }
+
+  const newCategories = [...new Map(lines.flatMap(({ type, categoryId }) =>
+    newCategoryName(categoryId) ? [[categoryId!, type] as const] : []))];
 
   const count = `${chosen.length} transaction${chosen.length === 1 ? "" : "s"}`;
   const money = (amount: string) => formatMoney(amount, account?.currency ?? "");
@@ -268,10 +321,12 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
             {lines.slice(0, shown).map((line) => (
               <StatementRow
                 categories={categories}
+                newCategories={newCategories}
                 currency={account.currency}
                 key={line.source}
                 line={line}
                 onChange={(changes) => change(line.source, changes)}
+                onDirection={(type) => change(line.source, { type, sure: true, ...suggestion(type, line.description) })}
               />
             ))}
           </ul>
@@ -308,21 +363,26 @@ export function StatementImport({ accounts, categories, initialAccountId, onClos
 function notes(lines: ReviewLine[], read: ReadStatement): string[] {
   const imported = lines.filter((line) => line.status === "IMPORTED").length;
   const similar = lines.filter((line) => line.status === "POSSIBLE_DUPLICATE").length;
+  const suggested = lines.filter((line) => line.suggested && line.status !== "IMPORTED").length;
   const unsure = lines.filter((line) => !line.sure).length;
   return [
     `Found ${lines.length} transaction${lines.length === 1 ? "" : "s"}. Nothing is saved yet.`,
     imported > 0 ? `${imported} imported before, so left out.` : "",
     similar > 0 ? `${similar} may already be recorded, so not ticked.` : "",
     unsure > 0 ? `${unsure} did not say if money came in or went out. Please check them.` : "",
+    suggested > 0 ? `${suggested} ${suggested === 1 ? "has" : "have"} a suggested category. Change any that is wrong.` : "",
     read.leftOut > 0 ? `${read.leftOut} dated line${read.leftOut === 1 ? " has" : "s have"} no amount FINWATCH could read.` : "",
   ].filter(Boolean);
 }
 
-function StatementRow({ line, currency, categories, onChange }: {
+function StatementRow({ line, currency, categories, newCategories, onChange, onDirection }: {
   line: ReviewLine;
   currency: string;
   categories: TransactionCategory[];
+  /** Suggested ones that do not exist yet, with their kind. */
+  newCategories: (readonly [id: string, kind: EntryType])[];
   onChange: (changes: Partial<ReviewLine>) => void;
+  onDirection: (type: EntryType) => void;
 }) {
   const incoming = line.type === "INCOME";
   const about = `${line.description || "transaction"} on ${formatDate(line.occurredOn)}`;
@@ -356,9 +416,7 @@ function StatementRow({ line, currency, categories, onChange }: {
           <>
             <select
               aria-label={`Direction of ${about}`}
-              onChange={(event) => onChange({
-                type: event.target.value as StatementLine["type"], categoryId: null, sure: true,
-              })}
+              onChange={(event) => onDirection(event.target.value as EntryType)}
               value={line.type}
             >
               <option value="INCOME">Money in</option>
@@ -366,14 +424,18 @@ function StatementRow({ line, currency, categories, onChange }: {
             </select>
             <select
               aria-label={`Category of ${about}`}
-              onChange={(event) => onChange({ categoryId: event.target.value || null })}
+              onChange={(event) => onChange({ categoryId: event.target.value || null, suggested: false })}
               value={line.categoryId ?? ""}
             >
               <option value="">No category</option>
               {categories.filter((category) => category.kind === line.type).map((category) => (
                 <option key={category.id} value={category.id}>{category.name}</option>
               ))}
+              {newCategories.filter(([, kind]) => kind === line.type).map(([id]) => (
+                <option key={id} value={id}>{newCategoryName(id)} (new)</option>
+              ))}
             </select>
+            {line.suggested && <span className="statement-badge">Suggested</span>}
           </>
         )}
       </div>

@@ -33,6 +33,7 @@ Each module is a package under `backend/src/main/java/com/finwatch`.
 | `ledger` | Income, expenses, reversals, transfers, categories; opens a ledger account for each new account | `account` |
 | `savings` | Goals, contributions and withdrawals, posted through the ledger | `ledger`, `account` |
 | `dashboard` | Read-only totals for a period | `account`, `savings`, `ledger` |
+| `analytics` | Read-only reports for a calendar period or chosen dates, with comparisons | `dashboard`, `account`, `savings`, `ledger` |
 | `activity` | Public combined counts, kept for five minutes | |
 | `consent` | Permissions people give, and the check before a provider is used | `identity`, `country` |
 | `providers` | The common provider interface, token encryption and outgoing requests. No adapter yet | `consent`, `identity` |
@@ -45,8 +46,8 @@ Inside a module, code is layered:
 
 1. `api`: controllers, request checks and response shapes.
 2. `application`: use cases, transactions and the interfaces the module needs.
-3. `domain`: business rules without Spring or SQL. Only `account`, `ledger`, `savings`,
-   `consent` and `connection` have one.
+3. `domain`: business rules without Spring or SQL. Only `account`, `analytics`, `ledger`,
+   `savings`, `consent` and `connection` have one.
 4. `infrastructure`: SQL and email.
 
 ## How a change is saved
@@ -65,9 +66,10 @@ Recording an expense, as an example:
 ## Reading money back
 
 - The dashboard adds up posted ledger entries in SQL. Currencies are never combined.
-- Reports and insights have no endpoints. The frontend works them out from `/api/v1/dashboard` for
-  several periods, so they cannot disagree with the overview.
-- Transactions, transfers, savings and dashboard responses carry money as text to keep every decimal.
+- `/api/v1/reports` gives report figures. It shares the dashboard's balance query and its rule for what
+  counts, so the two cannot disagree. The Reports and Insights pages do not use it yet: the frontend
+  still works them out from `/api/v1/dashboard`.
+- Transactions, transfers, savings, dashboard and report responses carry money as text to keep every decimal.
   Account balances are sent as JSON numbers, which the frontend reads from the raw text for the same
   reason.
 

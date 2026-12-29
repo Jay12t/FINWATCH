@@ -5,6 +5,7 @@ import com.finwatch.consent.domain.ConsentPurpose;
 import com.finwatch.consent.domain.ConsentScope;
 import com.finwatch.country.application.Country.ProviderKind;
 import com.finwatch.country.application.CountryService;
+import com.finwatch.country.application.InstitutionRef;
 import com.finwatch.identity.application.IdentityService;
 import com.finwatch.identity.infrastructure.JdbcIdentityRepository.Residence;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,11 +46,15 @@ public class ConsentService {
         return policyVersion;
     }
 
-    /** {@code acceptedPolicyVersion} is the one the person was shown, so nobody agrees to unseen text. */
+    /**
+     * @param institution the one institution it is for, or null
+     * @param acceptedPolicyVersion the one the person was shown, so nobody agrees to unseen text
+     */
     public Consent grant(
             UUID tenantId,
             UUID userId,
             String providerCode,
+            InstitutionRef institution,
             ConsentPurpose purpose,
             Set<ConsentScope> scopes,
             String acceptedPolicyVersion) {
@@ -63,13 +69,13 @@ public class ConsentService {
         if (!repository.lockMembership(tenantId, userId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace.");
         }
-        requireOffered(userId, providerCode, purpose);
-        repository.closeExpired(tenantId, userId, providerCode, purpose);
-        if (repository.hasActive(tenantId, userId, providerCode, purpose)) {
+        requireOffered(userId, providerCode, institution, purpose);
+        repository.closeExpired(tenantId, userId, providerCode, institution, purpose);
+        if (repository.hasActive(tenantId, userId, providerCode, institution, purpose)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "You already gave this provider permission for this purpose. Revoke it before changing it.");
         }
-        UUID id = repository.grant(tenantId, userId, providerCode, purpose, scopes, policyVersion);
+        UUID id = repository.grant(tenantId, userId, providerCode, institution, purpose, scopes, policyVersion);
         return get(tenantId, userId, id);
     }
 
@@ -95,18 +101,21 @@ public class ConsentService {
     public record ConsentRevoked(UUID tenantId, UUID userId, UUID consentId) {
     }
 
-    private void requireOffered(UUID userId, String providerCode, ConsentPurpose purpose) {
+    private void requireOffered(
+            UUID userId, String providerCode, InstitutionRef institution, ConsentPurpose purpose) {
         ProviderKind kind = switch (purpose) {
             case IDENTITY_VERIFICATION -> ProviderKind.IDENTITY_VERIFICATION;
             case FINANCIAL_DATA_ACCESS -> ProviderKind.FINANCIAL_DATA;
         };
-        boolean offered = identity.residence(userId).map(Residence::countryCode)
+        boolean offered = (institution == null
+                        ? identity.residence(userId).map(Residence::countryCode)
+                        : Optional.of(institution.countryCode()))
                 .map(country -> countries.services(country).providers().stream()
                         .anyMatch(provider -> provider.kind() == kind && provider.code().equals(providerCode)))
                 .orElse(false);
         if (!offered) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "This provider is not available for this purpose in your country.");
+                    HttpStatus.CONFLICT, "This provider is not available for this purpose in that country.");
         }
     }
 }

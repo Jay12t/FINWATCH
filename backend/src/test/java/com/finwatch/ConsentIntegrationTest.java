@@ -92,7 +92,8 @@ class ConsentIntegrationTest {
     void createUsersAndProviders() {
         for (String[] provider : new String[][] {
                 {BANK, "FINANCIAL_DATA"}, {OTHER_BANK, "FINANCIAL_DATA"}, {IDENTITY, "IDENTITY_VERIFICATION"}}) {
-            jdbcTemplate.update("INSERT INTO integration_providers (code, name, kind, enabled) VALUES (?, ?, ?, TRUE) "
+            jdbcTemplate.update("INSERT INTO integration_providers (code, name, kind, enabled, stage, sign_in_type, "
+                    + "evidence_url, checked_on) VALUES (?, ?, ?, TRUE, 'PRODUCTION', 'BANK_PAGE', 'https://test', '2026-01-01') "
                     + "ON DUPLICATE KEY UPDATE enabled = TRUE", provider[0], provider[0], provider[1]);
             jdbcTemplate.update("INSERT INTO country_integration_providers (country_code, provider_code, enabled) "
                     + "VALUES ('GH', ?, TRUE) ON DUPLICATE KEY UPDATE enabled = TRUE", provider[0]);
@@ -179,7 +180,7 @@ class ConsentIntegrationTest {
         json(grant(owner, BANK, FINANCIAL_DATA_ACCESS, READ_ACCOUNTS), 201);
         json(grant(owner, IDENTITY, IDENTITY_VERIFICATION, VERIFY_IDENTITY), 201);
 
-        AuthorizedAccess access = authorization.authorize(owner, BANK, FINANCIAL_DATA_ACCESS, READ_ACCOUNTS);
+        AuthorizedAccess access = authorization.authorize(owner, BANK, null, FINANCIAL_DATA_ACCESS, READ_ACCOUNTS);
         assertThat(access.tenantId()).isEqualTo(owner.tenantId());
         assertThat(access.userId()).isEqualTo(owner.userId());
         assertThat(allowed(owner, IDENTITY, IDENTITY_VERIFICATION, VERIFY_IDENTITY)).isTrue();
@@ -346,7 +347,7 @@ class ConsentIntegrationTest {
     @Test
     void theGatewayChecksConsentBeforeLookingForAProvider() throws Exception {
         AtomicBoolean called = new AtomicBoolean();
-        assertThatThrownBy(() -> gateway.readFinancialData(owner, BANK, READ_ACCOUNTS, (provider, access) -> {
+        assertThatThrownBy(() -> gateway.readFinancialData(owner, BANK, null, READ_ACCOUNTS, (provider, access) -> {
             called.set(true);
             return null;
         })).isInstanceOfSatisfying(ResponseStatusException.class,
@@ -354,7 +355,7 @@ class ConsentIntegrationTest {
 
         // With consent it gets further, and stops because FINWATCH has no provider adapters.
         json(grant(owner, BANK, FINANCIAL_DATA_ACCESS, READ_ACCOUNTS), 201);
-        assertThatThrownBy(() -> gateway.readFinancialData(owner, BANK, READ_ACCOUNTS, (provider, access) -> {
+        assertThatThrownBy(() -> gateway.readFinancialData(owner, BANK, null, READ_ACCOUNTS, (provider, access) -> {
             called.set(true);
             return null;
         })).isInstanceOfSatisfying(ResponseStatusException.class,
@@ -365,7 +366,7 @@ class ConsentIntegrationTest {
     private boolean allowed(
             FinwatchUserPrincipal principal, String provider, ConsentPurpose purpose, ConsentScope scope) {
         try {
-            return authorization.authorize(principal, provider, purpose, scope) != null;
+            return authorization.authorize(principal, provider, null, purpose, scope) != null;
         } catch (ResponseStatusException exception) {
             assertThat(exception.getStatusCode().value()).isEqualTo(principal == null ? 401 : 403);
             return false;

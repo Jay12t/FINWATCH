@@ -62,6 +62,7 @@ public class DashboardService {
 
         TreeSet<String> currencies = new TreeSet<>();
         tracked.forEach(account -> currencies.add(account.currency()));
+        flows.forEach(flow -> currencies.add(flow.currency()));
         goals.stream()
                 .filter(goal -> goal.goal().status() != SavingsGoalStatus.CANCELLED
                         || goal.progress().saved().signum() != 0)

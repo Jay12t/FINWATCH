@@ -10,5 +10,8 @@ public interface CountryRepository {
 
     boolean isSelectable(String code);
 
+    /** The codes of the countries for which institutions are listed. */
+    List<String> findWithInstitutions();
+
     Optional<Services> findServices(String code);
 }

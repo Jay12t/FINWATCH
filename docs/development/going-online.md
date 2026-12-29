@@ -1,7 +1,8 @@
 # Going online
 
 How to run FINWATCH on a public server, using `docker-compose.online.yml`. It has run on a
-1 GB Azure server (B2ats v2, Ubuntu 24.04) since 26 December 2026, as an invite-only test.
+1 GB Azure server (B2ats v2, Ubuntu 24.04) since 26 December 2026, as a small test. Sign-up has been open since
+28 December 2026.
 
 `docker-compose.yml` is for development. Never use it on a public server.
 
@@ -68,7 +69,7 @@ For an Arm server, add `--platform linux/arm64` to both build commands. This has
 On Ubuntu, the scripts in `deploy/server` do the server's part. Copy them to `~/finwatch` and run them in this order:
 
 1. `prepare.sh` adds swap, updates and Docker.
-2. `settings.sh https://your-address` writes `.env.online` with random passwords and an invitation code.
+2. `settings.sh https://your-address` writes `.env.online` with random passwords and open sign-up.
 3. `email.sh` asks for the Gmail address and app password without showing the password, then starts FINWATCH. Run it
    after copying the files and loading the images below.
 
@@ -92,13 +93,13 @@ Open the address in `SITE_URL`, and check that you can register and receive the 
 
 ### A small launch first
 
-Only people with the invitation code can join, and only until `FINWATCH_MAX_PEOPLE` have.
+Anyone can join, until `FINWATCH_MAX_PEOPLE` have. To invite people only, set `FINWATCH_INVITE_CODE` to a code
+instead of `open` and run the start command again.
 
-- Everyone uses the same code. If it spreads, change `FINWATCH_INVITE_CODE` and run the start command again.
-  People who already joined keep their accounts, and sign in again.
+- Everyone uses the same code. People who already joined keep their accounts when it changes, and sign in again.
 - Someone who never confirms their email gives the place back after a day.
-- The sign-up page says that this is a small test.
-- When FINWATCH is ready for everyone, set the code to `open` and the number to `0`.
+- With a code, the sign-up page also says that this is a small test.
+- When FINWATCH is ready for everyone, set the code to `open` and the number to `0`, which means no limit.
 
 ## 4. Look after it
 

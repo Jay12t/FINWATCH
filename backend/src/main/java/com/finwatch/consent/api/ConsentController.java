@@ -64,6 +64,7 @@ class ConsentController {
                 principal.tenantId(),
                 principal.userId(),
                 request.providerCode(),
+                null,
                 request.purpose(),
                 request.scopes(),
                 request.policyVersion());

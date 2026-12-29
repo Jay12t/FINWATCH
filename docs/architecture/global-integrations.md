@@ -92,14 +92,14 @@ person's side: starting, approving, choosing accounts, updating and disconnectin
 
 ### How a connection happens
 
-1. The person picks an institution in their own country. Only one with a working integration can go on.
+1. The person picks an institution, by default in their own country. Only one with a working integration can go on.
 2. They tick what FINWATCH may read. Each kind of data is a separate consent scope.
-3. FINWATCH records the consent and opens the institution's own page, where the person signs in and approves.
+3. FINWATCH records a consent for that institution and opens its own page, where the person signs in and approves.
 4. The institution sends them back to `/accounts/connected`. The page takes the answer out of the address and
    sends it to the API, which exchanges it for tokens and lists the accounts.
 5. The person chooses which accounts to follow. Nothing is read from the others.
 6. Each chosen account becomes a FINWATCH account that starts at the balance the institution reported, with up
-   to 90 days of history.
+   to 90 days of history. It can also join an account the person already has, whose balance then stays as it is.
 
 ### Rules
 
@@ -109,19 +109,25 @@ person's side: starting, approving, choosing accounts, updating and disconnectin
   `FINWATCH_PROVIDER_TOKEN_KEYS`, and nothing can be connected without it. List a new key first and keep the
   old one after it to change keys.
 - Consent is checked in the database before every request to a provider.
-- Transactions are posted like an imported statement, so each is recorded once however often it is read. With
-  no provider ID, equal ones on a day are told apart by counting. Pending ones wait until they are final.
+- Every line is stored in `external_transactions` first, and then matched. With no provider ID, equal ones on a day
+  are told apart by counting. Pending ones wait until they are final.
+- A line equal to a record of the same day on the same account is that record. Up to three days apart, the person
+  decides. The rest is posted like an imported statement, once however often it is read.
+- Money between two connected accounts is one transfer, not an expense and an income. Money that a bank gives back
+  is not income. Unless both sides carry the same reference, the person decides.
+- A line that waits for a decision counts nowhere. A line the institution changes or withdraws later changes nothing
+  until the person agrees; then the record is reversed, never edited.
 - Any amount, date or currency that does not make sense stops that account's update and changes nothing in it.
-- The institution's balance is shown beside the FINWATCH balance. It never replaces it, and a difference is
-  never corrected silently.
+- The institution's balance is compared with the FINWATCH balance plus what is set aside in savings goals. It never
+  replaces it, and a difference is never corrected silently.
 - Disconnecting, or revoking the consent, ends access in FINWATCH at once, deletes the tokens and then tells the
   provider. If the provider does not answer, the history says so. Records already made stay.
 - When a consent runs out, its tokens are deleted within about an hour. Approving again continues with the same
   accounts.
 - Updates run when the person opens Accounts or asks for one, not in the background. A notification from a
   provider only marks that something is new.
-- A person can have one open connection for each provider. An aggregator that serves several institutions
-  counts as one provider, so this has to change before a second institution can be added through it.
+- A person can have one open connection for each institution. One provider can serve several institutions, and an
+  institution can have several providers. The preferred one that works is used, and a connection stays with it.
 
 ### Calling a provider
 
@@ -137,10 +143,10 @@ for a minute, and the institution is shown as not working. These limits are coun
 3. Give `ready()` a real answer: false until the credentials are set.
 4. Set the addresses and credentials under `finwatch.providers.<code>` through the environment, and pass them
    to the backend in the Compose files. Never put them in Git.
-5. Add a migration with rows in `integration_providers` and `country_integration_providers`, and the
-   institution's status and `provider_code`.
-6. Test it in the institution's sandbox, including refusal, expiry and disconnecting. Set `ACTIVE` only after
-   its approval for production.
+5. Add a migration with rows in `integration_providers`, `country_integration_providers` and
+   `provider_institutions`. Each has a stage, and only `PRODUCTION` with a link to the evidence can be connected.
+6. Add a test class that extends `FinancialDataProviderContract`, and test it in the institution's sandbox,
+   including refusal, expiry and disconnecting. Set `PRODUCTION` only after its approval for production.
 7. Update the privacy policy first, because people must agree to the version that names this use.
 
 ## Account cards

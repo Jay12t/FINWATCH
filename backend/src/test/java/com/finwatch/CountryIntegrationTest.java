@@ -205,6 +205,12 @@ class CountryIntegrationTest {
             jdbcTemplate.update("UPDATE country_integration_providers SET enabled = TRUE");
             assertThat(services("GH").path("accountConnections").asText()).isEqualTo("UNAVAILABLE");
             jdbcTemplate.update("UPDATE integration_providers SET enabled = TRUE");
+            // Switched on, but never checked.
+            assertThat(services("GH").path("accountConnections").asText()).isEqualTo("UNAVAILABLE");
+            assertThatThrownBy(() -> jdbcTemplate.update("UPDATE integration_providers SET stage = 'PRODUCTION'"))
+                    .as("without evidence").isInstanceOf(org.springframework.dao.DataAccessException.class);
+            jdbcTemplate.update("UPDATE integration_providers SET stage = 'PRODUCTION', sign_in_type = 'BANK_PAGE', "
+                    + "evidence_url = 'https://test', checked_on = '2026-01-01'");
 
             assertThat(services("GH").path("accountConnections").asText()).isEqualTo("AVAILABLE");
             assertThat(services("GH").path("identityVerification").asText()).isEqualTo("UNAVAILABLE");

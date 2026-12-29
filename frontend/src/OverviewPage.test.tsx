@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { axisRange } from "./components/BalanceChart";
-import { axisMaximum } from "./components/IncomeExpenseChart";
+import { axisMaximum } from "./components/FlowChart";
 import { OverviewPage } from "./components/OverviewPage";
 import { localDate } from "./utils/dates";
 

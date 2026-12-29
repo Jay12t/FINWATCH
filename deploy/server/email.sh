@@ -22,5 +22,4 @@ printf 'SMTP_USERNAME=%s\nSMTP_PASSWORD=%s\nFINWATCH_EMAIL_FROM=%s\n' "$address"
 mv .env.new .env.online
 echo "Saved. Starting FINWATCH, which takes a minute or two..."
 sudo docker compose --env-file .env.online -f docker-compose.online.yml up -d --no-build
-echo "Done. Your invitation code is: $(grep ^FINWATCH_INVITE_CODE= .env.online | cut -d= -f2)"
-echo "Give it only to people you invite. You can close this window."
+echo "Done. You can close this window."

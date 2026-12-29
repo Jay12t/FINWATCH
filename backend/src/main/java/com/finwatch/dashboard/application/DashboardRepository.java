@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Totals of posted ledger entries for one tenant. Flows cover tracked accounts only, and leave out
- * transactions that were later reversed. {@code to} is inclusive; null means up to now.
+ * Totals of posted ledger entries for one tenant. Flows cover tracked accounts, also when they were removed
+ * since, and leave out transactions that were later reversed. Balances leave removed accounts out. {@code to} is inclusive; null means up to now.
  */
 public interface DashboardRepository {
     /** Debits less credits per financial account, so money owed is negative. */

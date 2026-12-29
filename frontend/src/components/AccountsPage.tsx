@@ -14,7 +14,9 @@ import {
   type FinancialAccount,
 } from "../api/accountApi";
 import { ApiError } from "../api/client";
-import { listConnections, listInstitutions, type Approval, type Connection } from "../api/connectionApi";
+import {
+  listConnectableCountries, listConnections, listInstitutions, listReviews, type Approval, type Connection,
+} from "../api/connectionApi";
 import { getCountryServices, type Institution } from "../api/countryApi";
 import { accountTypeLabels } from "../utils/accountLabels";
 import { addMoney, formatMoney, validOpeningBalance } from "../utils/money";
@@ -48,6 +50,8 @@ interface AccountsPageProps {
   /** What an institution sent back, when the person has just approved there. */
   approval?: Approval | null;
   onApprovalUsed?: () => void;
+  /** Opens the payments that wait for a decision. */
+  onOpenReview?: () => void;
 }
 
 export function AccountsPage({
@@ -58,6 +62,7 @@ export function AccountsPage({
   onOpenTransactions = () => undefined,
   approval = null,
   onApprovalUsed = () => undefined,
+  onOpenReview = () => undefined,
 }: AccountsPageProps) {
   const isPhone = useIsPhone();
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
@@ -71,8 +76,9 @@ export function AccountsPage({
   const [busyAccountId, setBusyAccountId] = useState("");
   const [connections, setConnections] = useState<Connection[]>([]);
   const [comingSoon, setComingSoon] = useState(false);
-  // An institution's code to approve it again, or empty to choose one.
-  const [connecting, setConnecting] = useState<string | null>(null);
+  const [reviews, setReviews] = useState(0);
+  // The institution to approve again, or an empty code to choose one.
+  const [connecting, setConnecting] = useState<{ institutionCode: string; countryCode?: string } | null>(null);
 
   const current = accounts.filter((account) => account.status !== "ARCHIVED");
   const removed = accounts.filter((account) => account.status === "ARCHIVED");
@@ -93,9 +99,12 @@ export function AccountsPage({
   // The label goes away by itself once the server reports an institution that works.
   useEffect(() => {
     let current = true;
-    listInstitutions().then(
-      (list) => {
-        if (current) setComingSoon(!list.some((item) => item.status === "ACTIVE"));
+    Promise.all([listInstitutions(), listConnectableCountries()]).then(
+      ([list, countries]) => {
+        if (current) {
+          setComingSoon(!list.some((item) => item.status === "ACTIVE")
+            && !countries.some((country) => country.connectable > 0));
+        }
       },
       () => undefined,
     );
@@ -106,7 +115,10 @@ export function AccountsPage({
 
   const reloadConnections = useCallback(async () => {
     try {
-      setConnections(await listConnections());
+      const list = await listConnections();
+      setConnections(list);
+      // The count is only a hint, so the connections do not depend on it.
+      setReviews(list.length === 0 ? 0 : await listReviews().then((items) => items.length, () => 0));
     } catch {
       // The accounts are still useful without it, and show no connection they cannot prove.
       setConnections([]);
@@ -164,7 +176,7 @@ export function AccountsPage({
 
   function confirmRemoval(account: FinancialAccount) {
     if (!window.confirm(
-      `Remove “${account.name}”? It leaves your list and your totals. Its balance and history are kept, so you can restore it later.`,
+      `Remove “${account.name}”? It leaves your list and your balance. Its past income and expenses still count, and you can restore it later.`,
     )) return;
     void changeAccount(account, () => archiveAccount(account.id), "Account removed. You can restore it below.");
   }
@@ -243,7 +255,7 @@ export function AccountsPage({
       <div className="accounts-toolbar">
         <p className="accounts-description">Your accounts are kept separate by currency.</p>
         <div className="accounts-toolbar-actions">
-          <Button onClick={() => setConnecting("")} type="button" variant="secondary">
+          <Button onClick={() => setConnecting({ institutionCode: "" })} type="button" variant="secondary">
             {isPhone ? "Connect" : "Connect a bank or mobile money"}
             {comingSoon && <span className="connect-status">{isPhone ? "Soon" : "Coming soon"}</span>}
           </Button>
@@ -256,13 +268,16 @@ export function AccountsPage({
       {actionError && !creating && !editing && <p className="accounts-message accounts-error" role="alert">{actionError}</p>}
       {notice && <p className="accounts-message accounts-success" role="status">{notice}</p>}
       <ConnectionsPanel
+        accounts={accounts}
         approval={approval}
         connections={connections}
         onApprovalUsed={onApprovalUsed}
         onChanged={async () => {
           await Promise.all([reload(), reloadConnections()]);
         }}
-        onReconnect={setConnecting}
+        onOpenReview={onOpenReview}
+        onReconnect={({ institutionCode, countryCode: country }) => setConnecting({ institutionCode, countryCode: country })}
+        reviews={reviews}
       />
       {loading ? (
         <Loading label="Loading your accounts…" />
@@ -302,7 +317,7 @@ export function AccountsPage({
       {!loading && !loadError && removed.length > 0 && (
         <section aria-labelledby="removed-accounts-heading" className="removed-accounts surface-card">
           <h3 id="removed-accounts-heading">Removed accounts</h3>
-          <p className="accounts-description">Not in your totals. Restore one to use it again.</p>
+          <p className="accounts-description">Not in your balance. Restore one to use it again.</p>
           <ul>
             {removed.map((account) => (
               <li key={account.id}>
@@ -340,7 +355,8 @@ export function AccountsPage({
       )}
       {connecting !== null && (
         <ConnectDialog
-          institutionCode={connecting}
+          countryCode={connecting.countryCode ?? countryCode}
+          institutionCode={connecting.institutionCode}
           onAddByHand={() => {
             setConnecting(null);
             startAdding();

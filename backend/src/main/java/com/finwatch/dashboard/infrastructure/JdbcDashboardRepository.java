@@ -13,25 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.finwatch.ledger.infrastructure.CountedFlowsSql.FROM_FLOWS;
+import static com.finwatch.ledger.infrastructure.CountedFlowsSql.WHERE_COUNTED;
+
 @Repository
 public class JdbcDashboardRepository implements DashboardRepository {
-    private static final String TRACKED_FLOWS =
-            " FROM financial_transactions transaction_record "
-                    + "JOIN ledger_entries entry ON entry.tenant_id = transaction_record.tenant_id "
-                    + "AND entry.transaction_id = transaction_record.id "
-                    + "JOIN ledger_accounts ledger ON ledger.tenant_id = entry.tenant_id "
-                    + "AND ledger.id = entry.ledger_account_id "
-                    + "JOIN financial_accounts account ON account.tenant_id = ledger.tenant_id "
-                    + "AND account.id = ledger.financial_account_id "
-                    + "AND account.include_in_tracking = TRUE AND account.status <> 'ARCHIVED' "
-                    + "LEFT JOIN financial_transactions reversal "
-                    + "ON reversal.tenant_id = transaction_record.tenant_id "
-                    + "AND reversal.reversal_of_transaction_id = transaction_record.id "
-                    + "AND reversal.status = 'POSTED' ";
-    private static final String POSTED_IN_RANGE =
-            "WHERE transaction_record.tenant_id = ? AND transaction_record.status = 'POSTED' "
-                    + "AND reversal.id IS NULL AND transaction_record.occurred_at >= ? ";
-
     private final JdbcTemplate jdbcTemplate;
 
     public JdbcDashboardRepository(JdbcTemplate jdbcTemplate) {
@@ -71,7 +57,7 @@ public class JdbcDashboardRepository implements DashboardRepository {
                 "SELECT entry.currency, DATE(transaction_record.occurred_at) AS day, "
                         + "SUM(IF(transaction_record.transaction_type = 'INCOME', entry.amount, 0)) AS income, "
                         + "SUM(IF(transaction_record.transaction_type = 'EXPENSE', entry.amount, 0)) AS expenses"
-                        + TRACKED_FLOWS + POSTED_IN_RANGE
+                        + FROM_FLOWS + WHERE_COUNTED
                         + "AND transaction_record.transaction_type IN ('INCOME', 'EXPENSE')" + until
                         + " GROUP BY entry.currency, day ORDER BY day, entry.currency",
                 (resultSet, rowNum) -> new DailyFlow(
@@ -125,11 +111,11 @@ public class JdbcDashboardRepository implements DashboardRepository {
         String until = until(to, parameters);
         return jdbcTemplate.query(
                 "SELECT entry.currency, category.id AS category_id, category.name AS category_name, "
-                        + "SUM(entry.amount) AS amount" + TRACKED_FLOWS
+                        + "SUM(entry.amount) AS amount" + FROM_FLOWS
                         + "LEFT JOIN transaction_categories category "
                         + "ON category.tenant_id = transaction_record.tenant_id "
                         + "AND category.id = transaction_record.category_id "
-                        + POSTED_IN_RANGE
+                        + WHERE_COUNTED
                         + "AND transaction_record.transaction_type = 'EXPENSE'" + until
                         + " GROUP BY entry.currency, category.id, category.name "
                         + "ORDER BY amount DESC, category.name",

@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -68,6 +69,22 @@ public class StatementImportService {
         return IdempotentSubmission.withRetry(() -> posting.importStatement(command));
     }
 
+    /** The record made from this line, if there is one. */
+    public Optional<UUID> findImported(UUID tenantId, UUID accountId, String source) {
+        return transactions.findByIdempotencyKey(tenantId, lineKey(accountId, source))
+                .map(TransactionRepository.StoredRequest::transactionId);
+    }
+
+    /** @return the ID of the transfer, which is recorded once however often this is called */
+    public UUID recordTransfer(ImportedTransfer transfer) {
+        return posting.importTransfer(transfer);
+    }
+
+    /** Reverses an imported income or expense. {@code keepBalance} is the same as when it was imported. */
+    public void undo(UUID tenantId, UUID actorId, UUID transactionId, boolean keepBalance) {
+        posting.undoImported(tenantId, actorId, transactionId, keepBalance);
+    }
+
     static String lineKey(UUID accountId, String source) {
         return "statement:" + HexFormat.of().formatHex(IdempotentSubmission.hash(accountId, source));
     }
@@ -110,6 +127,11 @@ public class StatementImportService {
 
     /** @param skipped lines that had been imported before */
     public record ImportResult(int imported, int skipped, BigDecimal balance) {
+    }
+
+    /** The balance flags mean the same as in {@link ImportCommand}, for each side. */
+    public record ImportedTransfer(
+            TransferCommand transfer, boolean keepSourceBalance, boolean keepDestinationBalance) {
     }
 
     private record Movement(LocalDate day, boolean incoming, BigDecimal amount) {

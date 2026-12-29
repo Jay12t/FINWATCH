@@ -6,7 +6,9 @@ import com.finwatch.ledger.application.LedgerPostingService.AccountPair;
 import com.finwatch.ledger.application.StatementImportService.ImportCommand;
 import com.finwatch.ledger.application.StatementImportService.ImportLine;
 import com.finwatch.ledger.application.StatementImportService.ImportResult;
+import com.finwatch.ledger.application.StatementImportService.ImportedTransfer;
 import com.finwatch.ledger.application.StatementImportService.Line;
+import com.finwatch.ledger.domain.EntrySide;
 import com.finwatch.ledger.domain.FinancialTransaction;
 import com.finwatch.ledger.domain.LedgerAccount;
 import com.finwatch.ledger.domain.LedgerJournal;
@@ -125,7 +127,7 @@ class TransactionPostingService {
         }
         if (imported > 0) {
             if (command.keepBalance() && change.signum() != 0) {
-                correctBalance(command, account, change.negate(), earliest);
+                correctBalance(command.tenantId(), command.actorId(), account, change.negate(), earliest);
             }
             ledger.audit(command.tenantId(), command.actorId(), "STATEMENT_IMPORTED", Map.of(
                     "financialAccountId", command.accountId().toString(),
@@ -141,21 +143,21 @@ class TransactionPostingService {
      * those lines, so it is the money they started with that was different.
      */
     private void correctBalance(
-            ImportCommand command, FinancialAccount account, BigDecimal difference, LocalDate occurredOn) {
-        LedgerAccount accountLedger = transactions.financialLedgerAccount(command.tenantId(), account.id());
+            UUID tenantId, UUID actorId, FinancialAccount account, BigDecimal difference, LocalDate occurredOn) {
+        LedgerAccount accountLedger = transactions.financialLedgerAccount(tenantId, account.id());
         LedgerAccount adjustments = transactions.systemLedgerAccount(
-                command.tenantId(), account.currency(), SystemAccountCode.BALANCE_ADJUSTMENT);
+                tenantId, account.currency(), SystemAccountCode.BALANCE_ADJUSTMENT);
         UUID id = UUID.randomUUID();
         ledger.post(
                 new FinancialTransaction(
                         id,
-                        command.tenantId(),
+                        tenantId,
                         TransactionType.BALANCE_ADJUSTMENT,
                         TransactionStatus.DRAFT,
                         "Starting balance corrected for imported statement",
                         occurredOn.atStartOfDay(ZoneOffset.UTC).toInstant(),
                         null,
-                        command.actorId(),
+                        actorId,
                         null,
                         null,
                         null),
@@ -168,6 +170,11 @@ class TransactionPostingService {
     }
 
     PostingResult transfer(TransferCommand command) {
+        return transfer(command, true);
+    }
+
+    /** @param checkBalance false when the institution reports that the money has already moved */
+    private PostingResult transfer(TransferCommand command, boolean checkBalance) {
         if (command.sourceAccountId().equals(command.destinationAccountId())) {
             throw TransactionException.invalid("Choose two different accounts.");
         }
@@ -195,8 +202,10 @@ class TransactionPostingService {
         ledger.requireTransferable(pair.source(), command.currency());
         ledger.requireTransferable(pair.destination(), command.currency());
         ledger.requirePastOrPresent(command.occurredOn());
-        ledger.requireEnough(
-                pair.source().currentBalance(), command.amount(), command.currency(), "This account has only ");
+        if (checkBalance) {
+            ledger.requireEnough(
+                    pair.source().currentBalance(), command.amount(), command.currency(), "This account has only ");
+        }
 
         LedgerAccount source = transactions.financialLedgerAccount(command.tenantId(), pair.source().id());
         LedgerAccount destination = transactions.financialLedgerAccount(command.tenantId(), pair.destination().id());
@@ -220,6 +229,40 @@ class TransactionPostingService {
                 command.idempotencyKey(),
                 requestHash);
         return new PostingResult(posted, false);
+    }
+
+    /** Records one move between two connected accounts, which both institutions reported. */
+    UUID importTransfer(ImportedTransfer imported) {
+        TransferCommand move = imported.transfer();
+        PostingResult result = transfer(move, false);
+        if (!result.replayed()) {
+            if (imported.keepSourceBalance()) {
+                correctBalance(move.tenantId(), move.actorId(),
+                        ledger.lockAccount(move.tenantId(), move.sourceAccountId()), move.amount(), move.occurredOn());
+            }
+            if (imported.keepDestinationBalance()) {
+                correctBalance(move.tenantId(), move.actorId(),
+                        ledger.lockAccount(move.tenantId(), move.destinationAccountId()),
+                        move.amount().negate(), move.occurredOn());
+            }
+        }
+        return result.transaction().id();
+    }
+
+    /** Reverses a record the institution corrected or withdrew. One that is already reversed stays as it is. */
+    void undoImported(UUID tenantId, UUID actorId, UUID transactionId, boolean keepBalance) {
+        TransactionView original = transactions.findView(tenantId, transactionId)
+                .orElseThrow(() -> TransactionException.notFound("Transaction not found."));
+        if (original.reversedByTransactionId() != null) {
+            return;
+        }
+        reverse(tenantId, actorId, "external-reversal:" + transactionId, transactionId);
+        if (keepBalance) {
+            BigDecimal effect = original.accountSide() == EntrySide.DEBIT
+                    ? original.amount() : original.amount().negate();
+            correctBalance(tenantId, actorId, ledger.lockAccount(tenantId, original.accountId()),
+                    effect, original.occurredOn());
+        }
     }
 
     PostingResult reverse(UUID tenantId, UUID actorId, String idempotencyKey, UUID transactionId) {

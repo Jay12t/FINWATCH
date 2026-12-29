@@ -2,6 +2,7 @@ package com.finwatch.consent.application;
 
 import com.finwatch.consent.domain.ConsentPurpose;
 import com.finwatch.consent.domain.ConsentScope;
+import com.finwatch.country.application.InstitutionRef;
 
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ public final class AuthorizedAccess {
     private final UUID tenantId;
     private final UUID userId;
     private final String providerCode;
+    private final InstitutionRef institution;
     private final ConsentPurpose purpose;
     private final ConsentScope scope;
 
@@ -22,12 +24,14 @@ public final class AuthorizedAccess {
             UUID tenantId,
             UUID userId,
             String providerCode,
+            InstitutionRef institution,
             ConsentPurpose purpose,
             ConsentScope scope) {
         this.consentId = consentId;
         this.tenantId = tenantId;
         this.userId = userId;
         this.providerCode = providerCode;
+        this.institution = institution;
         this.purpose = purpose;
         this.scope = scope;
     }
@@ -46,6 +50,11 @@ public final class AuthorizedAccess {
 
     public String providerCode() {
         return providerCode;
+    }
+
+    /** Null for an identity check. */
+    public InstitutionRef institution() {
+        return institution;
     }
 
     public ConsentPurpose purpose() {

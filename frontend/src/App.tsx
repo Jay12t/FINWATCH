@@ -17,6 +17,7 @@ import { PageHeader } from "./components/PageHeader";
 import { PolicyPage } from "./components/PolicyPage";
 import { SavingsPage } from "./components/SavingsPage";
 import { ReportsPage } from "./components/ReportsPage";
+import { ReviewPage } from "./components/ReviewPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { TransfersPage } from "./components/TransfersPage";
 import { Loading } from "./components/Loading";
@@ -84,7 +85,7 @@ const sectionContent: Record<AppSection, {
     emptyDescription: "",
   },
   Reports: {
-    description: "A summary of each month, built from your records.",
+    description: "What came in, went out and was saved, for any period.",
     emptyTitle: "",
     emptyDescription: "",
   },
@@ -359,10 +360,13 @@ export function App() {
           onOpenSetup={() => navigate("/onboarding")}
           onThemeChange={setTheme}
         />
+      ) : section === "Accounts" && new URLSearchParams(path.split("?")[1] ?? "").has("review") ? (
+        <ReviewPage onBack={() => navigate(pathForSection("Accounts"))} />
       ) : section === "Accounts" ? (
         <AccountsPage
           approval={approval}
           onApprovalUsed={() => setApproval(null)}
+          onOpenReview={() => navigate(`${pathForSection("Accounts")}?review`)}
           countryCode={user.countryCode ?? ""}
           defaultCurrency={user.defaultCurrency ?? ""}
           holderName={user.displayName}

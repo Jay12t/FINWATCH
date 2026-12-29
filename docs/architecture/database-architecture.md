@@ -49,14 +49,17 @@ system account such as `INCOME`.
 | `savings_goals` | Target, date, status and funding account |
 | `countries` | 249 ISO 3166-1 countries and their currency |
 | `country_identity_documents` | Document types. All disabled |
-| `integration_providers`, `country_integration_providers` | Providers FINWATCH has an adapter for. Both empty |
+| `integration_providers`, `country_integration_providers` | Providers FINWATCH has an adapter for, how far each is checked, and the evidence. Both empty |
+| `provider_institutions` | Which providers can serve an institution, in which order, and how far each is checked. Empty |
 | `identity_audit_events` | Country choices and changes, sign-ins, wrong passwords, and password and passkey changes |
 | `investment_holdings` | One investment a person tracks: kind, symbol, quantity, amount paid and currency |
 | `country_institutions` | Banks and mobile money services by country, and how far FINWATCH is with each |
-| `provider_connections` | One person's link to one provider: consent, status, last update and last problem |
+| `provider_connections` | One person's link to one institution, through one provider: consent, status, last update and last problem |
 | `provider_connection_secrets` | Encrypted tokens. Deleted when the permission ends |
 | `provider_authorization_attempts` | A visit to an institution's page: hashed state, encrypted PKCE secret, expiry |
 | `linked_accounts` | Accounts an institution reported, whether each is followed, and the balance it gave |
+| `external_transactions` | Every line an institution reported, what became of it, and why it waits for the person |
+| `external_balances` | The balances an institution reported, kept for 13 months |
 | `provider_connection_events` | An append-only log of what happened to each connection. No tokens or amounts |
 | `provider_webhook_events` | Hashes of provider notifications already handled, kept for 30 days |
 | `consents` | One permission: person, provider, purpose, policy version, status, start, end and revocation |
@@ -117,10 +120,12 @@ cannot point to a row in another. Queries also filter by the workspace of the si
 | V13 | Bank and mobile money names to choose from, by country |
 | V14 | Passkeys: public keys only |
 | V15 | Provider connections, encrypted tokens, linked accounts, and a status for each institution |
+| V16 | Stages and evidence for providers, several providers for an institution, and a consent for each institution |
+| V17 | Lines and balances that institutions reported, apart from the ledger |
 
 Never edit a migration that has been applied. Add a new one.
 
-V5, V7, V10, V11 and V15 create triggers. With binary logging on, MySQL needs
+V5, V7, V10, V11, V15 and V16 create triggers. With binary logging on, MySQL needs
 `log_bin_trust_function_creators` enabled for the user that runs them. Docker Compose sets it locally.
 
 ## Deleting and backing up

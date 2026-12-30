@@ -322,7 +322,7 @@ class StatementImportIntegrationTest {
     }
 
     @Test
-    void anImportIsDeletedOnlyByItsOwnerAndNotFromARemovedAccount() throws Exception {
+    void anImportIsDeletedOnlyByItsOwner() throws Exception {
         String account = createAccount(owner, "GHS", "100", "ASSET");
         json(record(owner, account, false, line("INCOME", "10", DATE, "a", null)), 200);
         String id = imports(owner).get(0).path("id").asText();
@@ -334,10 +334,37 @@ class StatementImportIntegrationTest {
                 .isEqualTo(401);
         assertThat(mockMvc.perform(delete(IMPORTS + "/" + id).with(user(owner))).andReturn().getResponse().getStatus())
                 .isEqualTo(403);
-        mockMvc.perform(delete("/api/v1/accounts/" + account).with(user(owner)).with(csrf()));
-        assertThat(imports(owner)).isEmpty();
-        json(remove(owner, id), 409);
         assertThat(balance(account)).isEqualByComparingTo("110");
+    }
+
+    @Test
+    void anImportCanBeDeletedAfterItsAccountWasRemoved() throws Exception {
+        for (boolean keepBalance : List.of(true, false)) {
+            String account = createAccount(owner, "GHS", "100", "ASSET");
+            JsonNode before = history(account);
+            String[] lines = {line("INCOME", "10", DATE, "a", null), line("EXPENSE", "150", DATE, "b", null)};
+            json(record(owner, account, keepBalance, lines), 200);
+            assertThat(imports(owner).get(0).path("accountRemoved").asBoolean()).isFalse();
+            assertThat(send(owner, delete("/api/v1/accounts/" + account), null).getStatus()).isEqualTo(204);
+
+            JsonNode item = imports(owner).get(0);
+            assertThat(item.path("accountRemoved").asBoolean()).isTrue();
+            assertThat(item.path("balanceAfterRemoval").asText()).isEqualTo("100");
+            JsonNode line = json(read(owner, "/api/v1/transactions?type=INCOME&accountId=" + account), 200)
+                    .path("items").get(0);
+            json(send(owner, post("/api/v1/transactions/" + line.path("id").asText() + "/reversal")
+                    .header("Idempotency-Key", key()), null), 409);
+            json(record(owner, account, keepBalance, line("INCOME", "1", DATE, "new", null)), 409);
+
+            assertThat(json(remove(owner, item.path("id").asText()), 200).path("removed").asInt()).isEqualTo(2);
+            assertThat(imports(owner)).isEmpty();
+            assertThat(json(read(owner, "/api/v1/accounts/" + account), 200).path("status").asText())
+                    .as("the account stays removed").isEqualTo("ARCHIVED");
+            json(send(owner, post("/api/v1/accounts/" + account + "/restore"), null), 200);
+            assertThat(balance(account)).isEqualByComparingTo("100");
+            assertThat(history(account).findValuesAsText("description"))
+                    .isEqualTo(before.findValuesAsText("description"));
+        }
     }
 
     @Test

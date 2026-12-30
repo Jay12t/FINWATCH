@@ -19,11 +19,15 @@ public interface StatementImportRepository {
     /** Says if this transaction was removed together with its whole statement. */
     boolean isRemoved(UUID tenantId, UUID transactionId);
 
-    /** @param count transactions that still count, which {@code from} and {@code to} describe too */
+    /**
+     * @param accountRemoved the person took this account out of their list, but its history still counts
+     * @param count          transactions that still count, which {@code from} and {@code to} describe too
+     */
     record StatementImport(
             UUID id,
             UUID accountId,
             String accountName,
+            boolean accountRemoved,
             String currency,
             LocalDate importedOn,
             int count,

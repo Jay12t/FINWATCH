@@ -160,6 +160,7 @@ public class StatementImportController {
             UUID id,
             UUID accountId,
             String accountName,
+            boolean accountRemoved,
             String currency,
             LocalDate importedOn,
             int count,
@@ -169,7 +170,8 @@ public class StatementImportController {
             String balanceAfterRemoval) {
         private static ImportedStatement from(StatementImport statement) {
             return new ImportedStatement(statement.id(), statement.accountId(), statement.accountName(),
-                    statement.currency(), statement.importedOn(), statement.count(), statement.from(), statement.to(),
+                    statement.accountRemoved(), statement.currency(), statement.importedOn(), statement.count(),
+                    statement.from(), statement.to(),
                     plain(statement.balance()), plain(statement.balanceAfterRemoval()));
         }
     }

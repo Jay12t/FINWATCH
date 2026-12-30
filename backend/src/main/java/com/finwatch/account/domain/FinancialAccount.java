@@ -87,6 +87,11 @@ public record FinancialAccount(
         if (status == AccountStatus.ARCHIVED) {
             throw new IllegalStateException("Archived accounts cannot change balance");
         }
+        return undoBalanceChange(change);
+    }
+
+    /** A removed account takes nothing new, but what it recorded before can still be taken back. */
+    public FinancialAccount undoBalanceChange(BigDecimal change) {
         return new FinancialAccount(
                 id, tenantId, name, type, accountClass, providerName, accountNumberLast4, currency, currentBalance.add(change),
                 status, includeInTracking, createdAt, updatedAt);

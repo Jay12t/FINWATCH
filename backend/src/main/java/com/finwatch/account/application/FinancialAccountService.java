@@ -143,6 +143,12 @@ public class FinancialAccountService {
         repository.updateBalance(lockOwned(tenantId, accountId).changeBalance(change));
     }
 
+    /** Applies a reversal's effect. Unlike other postings, it may reach a removed account. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void applyReversal(UUID tenantId, UUID accountId, BigDecimal change) {
+        repository.updateBalance(lockOwned(tenantId, accountId).undoBalanceChange(change));
+    }
+
     private FinancialAccount lockOwned(UUID tenantId, UUID accountId) {
         return repository.findByIdAndTenantIdForUpdate(accountId, tenantId)
                 .orElseThrow(AccountNotFoundException::new);

@@ -44,7 +44,7 @@ export function ImportedStatements({ statements, onClose, onDeleted }: ImportedS
               <strong>{statement.accountName}, {transactions(statement.count)}</strong>
               {statement.from === statement.to
                 ? formatDate(statement.from) : `${formatDate(statement.from)} to ${formatDate(statement.to)}`}
-              <span>Imported on {formatDate(statement.importedOn)}</span>
+              <span>Imported on {formatDate(statement.importedOn)}{statement.accountRemoved && ", account removed"}</span>
             </span>
           </label>
         ))}

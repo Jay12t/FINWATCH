@@ -60,21 +60,23 @@ class JdbcStatementImportRepository implements StatementImportRepository {
     public List<StatementImport> findRemovable(UUID tenantId) {
         return jdbcTemplate.query(
                 RECORDS + "SELECT records.import_id, account.id AS account_id, account.name, account.currency, "
+                        + "account.status = 'ARCHIVED' AS account_removed, "
                         + "DATE(records.imported_at) AS imported_on, SUM(records.is_line) AS line_count, "
                         + "DATE(MIN(IF(records.is_line, records.occurred_at, NULL))) AS first_day, "
                         + "DATE(MAX(IF(records.is_line, records.occurred_at, NULL))) AS last_day, "
                         + "account.current_balance, account.current_balance - SUM(records.effect) AS balance_after "
                         + "FROM records JOIN financial_accounts account ON account.tenant_id = ? "
-                        + "AND account.id = records.account_id AND account.status <> 'ARCHIVED' "
+                        + "AND account.id = records.account_id "
                         + "WHERE " + STILL_COUNTS
                         + "GROUP BY records.import_id, records.imported_at, account.id, account.name, account.currency, "
-                        + "account.current_balance "
+                        + "account.status, account.current_balance "
                         + "HAVING line_count > 0 AND MAX(records.is_claimed) = 0 "
                         + "ORDER BY records.imported_at DESC",
                 (resultSet, rowNum) -> new StatementImport(
                         uuid(resultSet.getBytes("import_id")),
                         uuid(resultSet.getBytes("account_id")),
                         resultSet.getString("name"),
+                        resultSet.getBoolean("account_removed"),
                         resultSet.getString("currency"),
                         resultSet.getObject("imported_on", LocalDate.class),
                         resultSet.getInt("line_count"),

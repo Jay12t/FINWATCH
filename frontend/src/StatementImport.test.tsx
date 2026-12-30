@@ -291,7 +291,7 @@ describe("importing a statement", () => {
 
   describe("deleting one", () => {
     const wallet = {
-      id: "import-1", accountId: "account-1", accountName: "Primary bank", currency: "GHS", importedOn: "2026-12-29",
+      id: "import-1", accountId: "account-1", accountName: "Primary bank", accountRemoved: false, currency: "GHS", importedOn: "2026-12-29",
       count: 23, from: "2026-11-01", to: "2026-11-30", balance: "80", balanceAfterRemoval: "100",
     };
     let imports: (typeof wallet)[];
@@ -337,6 +337,16 @@ describe("importing a statement", () => {
       expect(deleted).toEqual(Array(2).fill("/api/v1/statement-imports/import-1"));
       expect(screen.queryByRole("dialog")).toBeNull();
       await waitFor(() => expect(screen.queryByRole("button", { name: "Delete a statement" })).toBeNull());
+    });
+
+    it("offers a statement whose account was removed, and says so", async () => {
+      imports = [{ ...wallet, accountRemoved: true }];
+      render(<TransactionsPage onOpenAccounts={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Delete a statement" }));
+      expect(screen.getByText("Imported on 29 Dec 2026, account removed")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Delete statement" }));
+      expect(await screen.findByText(/^Statement deleted\. 23 transactions removed\./)).toBeTruthy();
+      expect(deleted).toEqual(["/api/v1/statement-imports/import-1"]);
     });
 
     it("shows no button without an import, and closes without deleting", async () => {

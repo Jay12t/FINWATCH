@@ -148,13 +148,12 @@ class TransactionPostingService {
     /**
      * Cancels everything an import recorded that was not reversed since, on the day each happened, so that past
      * balances are right too. With the balance correction undone as well, the balance is as if it was never imported.
+     * This works on a removed account too, because its past income and expenses still count.
      */
     Removal removeImport(UUID tenantId, UUID actorId, UUID importId) {
         UUID accountId = imports.findAccountId(tenantId, importId)
                 .orElseThrow(() -> TransactionException.notFound("Imported statement not found."));
-        if (ledger.lockAccount(tenantId, accountId).status() == AccountStatus.ARCHIVED) {
-            throw TransactionException.conflict("Restore this account before deleting a statement from it.");
-        }
+        ledger.lockAccount(tenantId, accountId);
         List<ImportedRecord> records = imports.findRecords(tenantId, importId);
         if (records.stream().anyMatch(ImportedRecord::claimed)) {
             throw TransactionException.conflict(

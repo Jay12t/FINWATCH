@@ -21,6 +21,8 @@ export interface ImportedStatement {
   id: string;
   accountId: string;
   accountName: string;
+  /** Out of the account list, though its past income and expenses still count. */
+  accountRemoved: boolean;
   currency: string;
   importedOn: string;
   count: number;

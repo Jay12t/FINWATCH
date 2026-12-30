@@ -1,6 +1,7 @@
 package com.finwatch.ledger.application;
 
 import com.finwatch.account.application.FinancialAccountService;
+import com.finwatch.ledger.application.StatementImportRepository.StatementImport;
 import com.finwatch.ledger.application.TransactionRepository.HistoryFilter;
 import com.finwatch.ledger.domain.EntrySide;
 import com.finwatch.ledger.domain.TransactionType;
@@ -26,14 +27,17 @@ public class StatementImportService {
 
     private final TransactionPostingService posting;
     private final TransactionRepository transactions;
+    private final StatementImportRepository imports;
     private final FinancialAccountService accounts;
 
     StatementImportService(
             TransactionPostingService posting,
             TransactionRepository transactions,
+            StatementImportRepository imports,
             FinancialAccountService accounts) {
         this.posting = posting;
         this.transactions = transactions;
+        this.imports = imports;
         this.accounts = accounts;
     }
 
@@ -46,7 +50,7 @@ public class StatementImportService {
             throw TransactionException.notFound("Account not found.");
         }
         List<Boolean> imported = lines.stream()
-                .map(line -> transactions.findByIdempotencyKey(tenantId, lineKey(accountId, line.source())).isPresent())
+                .map(line -> findImported(tenantId, accountId, line.source()).isPresent())
                 .toList();
         List<Movement> recorded = recorded(tenantId, accountId, lines);
         // Lines imported earlier account for their own records, so they cannot also match a new line.
@@ -71,8 +75,7 @@ public class StatementImportService {
 
     /** The record made from this line, if there is one. */
     public Optional<UUID> findImported(UUID tenantId, UUID accountId, String source) {
-        return transactions.findByIdempotencyKey(tenantId, lineKey(accountId, source))
-                .map(TransactionRepository.StoredRequest::transactionId);
+        return slot(transactions, imports, tenantId, accountId, source).transactionId();
     }
 
     /** @return the ID of the transfer, which is recorded once however often this is called */
@@ -85,8 +88,37 @@ public class StatementImportService {
         posting.undoImported(tenantId, actorId, transactionId, keepBalance);
     }
 
-    static String lineKey(UUID accountId, String source) {
-        return "statement:" + HexFormat.of().formatHex(IdempotentSubmission.hash(accountId, source));
+    /** Imports that can be removed, newest first. */
+    @Transactional(readOnly = true)
+    public List<StatementImport> list(UUID tenantId) {
+        return imports.findRemovable(tenantId);
+    }
+
+    /** Takes back everything one import recorded, or nothing. Asking again changes nothing more. */
+    public Removal remove(UUID tenantId, UUID actorId, UUID importId) {
+        return IdempotentSubmission.withRetry(() -> posting.removeImport(tenantId, actorId, importId));
+    }
+
+    /**
+     * Finds the record made from a line, or the key to record it under. A line whose statement was removed can be
+     * imported again, under a key of its own because the first one stays in the ledger.
+     */
+    static Slot slot(
+            TransactionRepository transactions,
+            StatementImportRepository imports,
+            UUID tenantId,
+            UUID accountId,
+            String source) {
+        String line = "statement:" + HexFormat.of().formatHex(IdempotentSubmission.hash(accountId, source));
+        String key = line;
+        for (int again = 1; ; again++) {
+            Optional<UUID> recorded = transactions.findByIdempotencyKey(tenantId, key)
+                    .map(TransactionRepository.StoredRequest::transactionId);
+            if (recorded.isEmpty() || !imports.isRemoved(tenantId, recorded.get())) {
+                return new Slot(key, recorded);
+            }
+            key = line + ":" + again;
+        }
     }
 
     private List<Movement> recorded(UUID tenantId, UUID accountId, List<Line> lines) {
@@ -127,6 +159,13 @@ public class StatementImportService {
 
     /** @param skipped lines that had been imported before */
     public record ImportResult(int imported, int skipped, BigDecimal balance) {
+    }
+
+    /** @param removed transactions taken back, which is zero when the import was removed before */
+    public record Removal(int removed, BigDecimal balance) {
+    }
+
+    record Slot(String key, Optional<UUID> transactionId) {
     }
 
     /** The balance flags mean the same as in {@link ImportCommand}, for each side. */

@@ -142,7 +142,11 @@ public class LedgerPostingService {
                     .map(entry -> accountLedger.balanceDelta(entry.side(), entry.amount()))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             try {
-                accounts.applyBalanceChange(draft.tenantId(), accountLedger.financialAccountId(), balanceChange);
+                if (draft.type() == TransactionType.REVERSAL) {
+                    accounts.applyReversal(draft.tenantId(), accountLedger.financialAccountId(), balanceChange);
+                } else {
+                    accounts.applyBalanceChange(draft.tenantId(), accountLedger.financialAccountId(), balanceChange);
+                }
             } catch (IllegalArgumentException exception) {
                 throw TransactionException.invalid("This amount would make the account balance too large to store.");
             }

@@ -120,6 +120,8 @@ All need a session.
 |---|---|---|
 | `POST /statement-imports/check` | | Say which statement lines are recorded already; saves nothing |
 | `POST /statement-imports` | | Record up to 500 chosen lines together, or none |
+| `GET /statement-imports` | | Imports that can be deleted, with the balance now and afterwards; those on archived accounts too |
+| `DELETE /statement-imports/{importId}` | | Take back one import: each line is cancelled on its own day and leaves the history |
 | `GET /transfers` | | Paged list |
 | `POST /transfers` | Yes | Move money between two active asset accounts in one currency |
 | `GET /transfers/{transferId}` | | One transfer |

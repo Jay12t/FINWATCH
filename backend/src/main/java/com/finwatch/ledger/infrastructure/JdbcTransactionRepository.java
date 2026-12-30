@@ -244,7 +244,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
     }
 
     private static String conditions(UUID tenantId, HistoryFilter filter, List<Object> parameters) {
-        StringBuilder conditions = new StringBuilder();
+        StringBuilder conditions = new StringBuilder(" AND " + CountedFlowsSql.notRemoved("transaction_record"));
         parameters.add(bytes(tenantId));
         if (filter.accountId() != null) {
             conditions.append(" AND account.id = ?");

@@ -10,11 +10,13 @@ import {
   type TransactionHistory,
   type TransactionType,
 } from "../api/transactionApi";
+import { listImportedStatements, type ImportedStatement } from "../api/statementApi";
 import { formatMoney } from "../utils/money";
 import { useIsPhone } from "../utils/useIsPhone";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
+import { ImportedStatements } from "./ImportedStatements";
 import { Loading } from "./Loading";
 import { PhoneTransactionList } from "./PhoneTransactionList";
 import { StatementImport } from "./StatementImport";
@@ -56,6 +58,8 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
   const [refreshCount, setRefreshCount] = useState(0);
   const [adding, setAdding] = useState(startAdding);
   const [importing, setImporting] = useState(false);
+  const [statements, setStatements] = useState<ImportedStatement[]>([]);
+  const [deletingStatement, setDeletingStatement] = useState(false);
   const [reversingId, setReversingId] = useState("");
   // Retrying a reversal reuses its key, so an unclear network failure cannot be applied twice.
   const reversalKeys = useRef(new Map<string, string>());
@@ -85,6 +89,17 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
       current = false;
     };
   }, [accountId, type, page, refreshCount]);
+
+  useEffect(() => {
+    let current = true;
+    // Only the button to delete one needs these, so the page does not wait for them or fail with them.
+    listImportedStatements().then((items) => {
+      if (current) setStatements(items);
+    }, () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [refreshCount]);
 
   async function reverse(transaction: Transaction) {
     const amount = formatMoney(transaction.amount, transaction.currency);
@@ -138,6 +153,18 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
       <Icon name="download" size={17} /> Import statement
     </Button>
   );
+  const statementsButton = statements.length > 0 && (
+    <Button
+      onClick={() => {
+        setActionError("");
+        setNotice("");
+        setDeletingStatement(true);
+      }}
+      variant="secondary"
+    >
+      <Icon name="x" size={17} /> Delete a statement
+    </Button>
+  );
   const typeChoices: [TransactionType | "", string][] = [
     ["", "All types"], ...(Object.entries(typeLabels) as [TransactionType, string][]),
   ];
@@ -147,7 +174,7 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
       {!isPhone && (
         <div className="accounts-toolbar">
           <p className="accounts-description">Saved transactions are never edited. Reverse one to correct it.</p>
-          <div className="toolbar-actions">{importButton}{addButton}</div>
+          <div className="toolbar-actions">{statementsButton}{importButton}{addButton}</div>
         </div>
       )}
 
@@ -207,7 +234,9 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
               </div>
             )}
           </div>
-          {isPhone && importButton}
+          {isPhone && (importButton || statementsButton) && (
+            <div className="statement-buttons">{importButton}{statementsButton}</div>
+          )}
           {isPhone && (
             <div aria-label="Type" className="phone-chips" role="group">
               {typeChoices.map(([value, label]) => (
@@ -278,6 +307,20 @@ export function TransactionsPage({ initialAccountId = "", startAdding = false, o
             ].filter(Boolean).join(" "));
             refresh();
           }}
+        />
+      )}
+
+      {deletingStatement && (
+        <ImportedStatements
+          onClose={() => setDeletingStatement(false)}
+          onDeleted={(statement, { removed, balance }) => {
+            setDeletingStatement(false);
+            setPage(0);
+            setNotice(`Statement deleted. ${removed} transaction${removed === 1 ? "" : "s"} removed. `
+              + `${statement.accountName} is now ${formatMoney(balance, statement.currency)}.`);
+            refresh();
+          }}
+          statements={statements}
         />
       )}
 

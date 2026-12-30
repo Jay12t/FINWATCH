@@ -15,6 +15,7 @@ import java.util.UUID;
 
 import static com.finwatch.ledger.infrastructure.CountedFlowsSql.FROM_FLOWS;
 import static com.finwatch.ledger.infrastructure.CountedFlowsSql.WHERE_COUNTED;
+import static com.finwatch.ledger.infrastructure.CountedFlowsSql.notRemoved;
 
 @Repository
 public class JdbcDashboardRepository implements DashboardRepository {
@@ -90,9 +91,9 @@ public class JdbcDashboardRepository implements DashboardRepository {
                         + "FROM ledger_entries earliest JOIN financial_transactions first_transaction "
                         + "ON first_transaction.tenant_id = earliest.tenant_id "
                         + "AND first_transaction.id = earliest.transaction_id AND first_transaction.status = 'POSTED' "
-                        + "WHERE earliest.tenant_id = ? GROUP BY earliest.ledger_account_id) first_record "
+                        + "WHERE earliest.tenant_id = ? AND " + notRemoved("first_transaction") + " GROUP BY earliest.ledger_account_id) first_record "
                         + "ON first_record.ledger_account_id = ledger.id "
-                        + "WHERE ledger.tenant_id = ? "
+                        + "WHERE ledger.tenant_id = ? AND " + notRemoved("transaction_record") + " "
                         + "GROUP BY entry.currency, opening, IF(" + opening + ", ledger.id, transaction_record.id)"
                         + ") changes WHERE day >= ? AND amount <> 0 ORDER BY day, opening DESC, created_at",
                 (resultSet, rowNum) -> new BalanceChange(

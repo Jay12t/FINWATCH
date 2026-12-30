@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -224,6 +225,152 @@ class StatementImportIntegrationTest {
             threads.shutdownNow();
         }
         assertThat(balance(account)).isEqualByComparingTo("30");
+    }
+
+    @Test
+    void deletingAnImportPutsEverythingBackAsItWas() throws Exception {
+        for (String accountClass : List.of("ASSET", "LIABILITY")) {
+            for (boolean keepBalance : List.of(true, false)) {
+                String account = createAccount(owner, "GHS", "500", accountClass);
+                JsonNode before = history(account);
+                JsonNode chart = json(read(owner, "/api/v1/dashboard?from=" + DATE + "&to=" + LocalDate.now(ZoneOffset.UTC)), 200);
+                String[] lines = {line("EXPENSE", "80", DATE.plusDays(3), "b", null), line("INCOME", "50", DATE, "a", null)};
+                json(record(owner, account, keepBalance, lines), 200);
+                BigDecimal imported = balance(account);
+
+                JsonNode listed = imports(owner);
+                assertThat(listed).hasSize(1);
+                JsonNode item = listed.get(0);
+                assertThat(item.path("accountId").asText()).isEqualTo(account);
+                assertThat(item.path("count").asInt()).isEqualTo(2);
+                assertThat(item.path("from").asText()).isEqualTo(DATE.toString());
+                assertThat(item.path("to").asText()).isEqualTo(DATE.plusDays(3).toString());
+                assertThat(new BigDecimal(item.path("balance").asText())).isEqualByComparingTo(imported);
+                assertThat(item.path("balanceAfterRemoval").asText()).isEqualTo("500");
+
+                JsonNode removed = json(remove(owner, item.path("id").asText()), 200);
+                assertThat(removed.path("removed").asInt()).isEqualTo(2);
+                assertThat(removed.path("balance").asText()).isEqualTo("500");
+                assertThat(balance(account)).isEqualByComparingTo("500");
+                assertThat(history(account)).isEqualTo(before);
+                assertThat(json(read(owner, "/api/v1/dashboard?from=" + DATE + "&to=" + LocalDate.now(ZoneOffset.UTC)), 200)).as("totals and past balances").isEqualTo(chart);
+                assertThat(imports(owner)).isEmpty();
+                assertThat(count("SELECT COALESCE(SUM(IF(entry.side = 'DEBIT', entry.amount, -entry.amount)), 0) "
+                        + "FROM ledger_entries entry JOIN ledger_accounts ledger ON ledger.id = entry.ledger_account_id "
+                        + "JOIN financial_transactions record ON record.id = entry.transaction_id "
+                        + "WHERE ledger.financial_account_id = ? AND record.occurred_at BETWEEN ? AND ?",
+                        bytes(UUID.fromString(account)), DATE, DATE.plusDays(4))).as("cancelled on the same days").isZero();
+
+                assertThat(json(remove(owner, item.path("id").asText()), 200).path("removed").asInt())
+                        .as("asking again changes nothing").isZero();
+                assertThat(balance(account)).isEqualByComparingTo("500");
+            }
+        }
+    }
+
+    @Test
+    void aDeletedStatementCanBeImportedAgainAsOftenAsNeeded() throws Exception {
+        String account = createAccount(owner, "GHS", "0", "ASSET");
+        String line = line("INCOME", "10", DATE, "a", null);
+        for (int round = 0; round < 3; round++) {
+            assertThat(status(account, line)).isEqualTo("NEW");
+            assertThat(json(record(owner, account, false, line), 200).path("imported").asInt()).isEqualTo(1);
+            assertThat(status(account, line)).isEqualTo("IMPORTED");
+            assertThat(json(record(owner, account, false, line), 200).path("skipped").asInt()).isEqualTo(1);
+            assertThat(balance(account)).isEqualByComparingTo("10");
+            json(remove(owner, imports(owner).get(0).path("id").asText()), 200);
+            assertThat(balance(account)).isZero();
+        }
+    }
+
+    @Test
+    void deletingOneImportLeavesEverythingElse() throws Exception {
+        String account = createAccount(owner, "GHS", "100", "ASSET");
+        String second = createAccount(owner, "GHS", "0", "ASSET");
+        json(record(owner, account, true, line("INCOME", "10", DATE, "a", null)), 200);
+        json(record(owner, second, false, line("INCOME", "3", DATE, "a", null)), 200);
+        json(record(owner, account, true, line("INCOME", "20", DATE, "b", null), line("EXPENSE", "4", DATE, "c", null)), 200);
+        json(send(owner, post("/api/v1/transactions").header("Idempotency-Key", key()),
+                "{\"type\":\"EXPENSE\",\"accountId\":\"" + account + "\",\"amount\":7,\"currency\":\"GHS\","
+                        + "\"description\":\"Typed by hand\",\"occurredOn\":\"" + DATE + "\"}"), 201);
+
+        JsonNode listed = imports(owner);
+        assertThat(listed.findValuesAsText("count")).as("newest first").containsExactly("2", "1", "1");
+        json(remove(owner, listed.get(0).path("id").asText()), 200);
+
+        assertThat(balance(account)).isEqualByComparingTo("93");
+        assertThat(balance(second)).isEqualByComparingTo("3");
+        assertThat(history(account).findValuesAsText("description")).containsExactlyInAnyOrder(
+                "Typed by hand", "Line a", "Starting balance corrected for imported statement", "Opening balance for Wallet");
+        assertThat(imports(owner)).hasSize(2);
+    }
+
+    @Test
+    void aLineReversedByHandIsNotReversedTwice() throws Exception {
+        String account = createAccount(owner, "GHS", "100", "ASSET");
+        json(record(owner, account, true, line("INCOME", "10", DATE, "a", null), line("EXPENSE", "4", DATE, "b", null)), 200);
+        JsonNode line = json(read(owner, "/api/v1/transactions?type=INCOME&accountId=" + account), 200)
+                .path("items").get(0);
+        json(send(owner, post("/api/v1/transactions/" + line.path("id").asText() + "/reversal")
+                .header("Idempotency-Key", key()), null), 201);
+
+        JsonNode item = imports(owner).get(0);
+        assertThat(item.path("count").asInt()).isEqualTo(1);
+        assertThat(item.path("balanceAfterRemoval").asText()).isEqualTo("100");
+        assertThat(json(remove(owner, item.path("id").asText()), 200).path("removed").asInt()).isEqualTo(1);
+        assertThat(balance(account)).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void anImportIsDeletedOnlyByItsOwnerAndNotFromARemovedAccount() throws Exception {
+        String account = createAccount(owner, "GHS", "100", "ASSET");
+        json(record(owner, account, false, line("INCOME", "10", DATE, "a", null)), 200);
+        String id = imports(owner).get(0).path("id").asText();
+
+        assertThat(imports(other)).isEmpty();
+        json(remove(other, id), 404);
+        json(remove(owner, UUID.randomUUID().toString()), 404);
+        assertThat(mockMvc.perform(delete(IMPORTS + "/" + id).with(csrf())).andReturn().getResponse().getStatus())
+                .isEqualTo(401);
+        assertThat(mockMvc.perform(delete(IMPORTS + "/" + id).with(user(owner))).andReturn().getResponse().getStatus())
+                .isEqualTo(403);
+        mockMvc.perform(delete("/api/v1/accounts/" + account).with(user(owner)).with(csrf()));
+        assertThat(imports(owner)).isEmpty();
+        json(remove(owner, id), 409);
+        assertThat(balance(account)).isEqualByComparingTo("110");
+    }
+
+    @Test
+    void deletingTheSameImportTwiceAtOnceTakesItBackOnce() throws Exception {
+        String account = createAccount(owner, "GHS", "0", "ASSET");
+        json(record(owner, account, false,
+                line("INCOME", "10", DATE, "a", null), line("INCOME", "20", DATE, "b", null)), 200);
+        String id = imports(owner).get(0).path("id").asText();
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Integer> remove = () -> json(remove(owner, id), 200).path("removed").asInt();
+            List<Integer> removed = new ArrayList<>();
+            for (Future<Integer> result : threads.invokeAll(List.of(remove, remove))) {
+                removed.add(result.get());
+            }
+            assertThat(removed).containsExactlyInAnyOrder(0, 2);
+        } finally {
+            threads.shutdownNow();
+        }
+        assertThat(balance(account)).isZero();
+    }
+
+    private JsonNode imports(FinwatchUserPrincipal principal) throws Exception {
+        return json(read(principal, IMPORTS), 200);
+    }
+
+    private MockHttpServletResponse remove(FinwatchUserPrincipal principal, String importId) throws Exception {
+        return send(principal, delete(IMPORTS + "/" + importId), null);
+    }
+
+    private String status(String account, String line) throws Exception {
+        return json(send(owner, post(IMPORTS + "/check"), body(account, "GHS", false, line)), 200)
+                .path("statuses").get(0).asText();
     }
 
     private MockHttpServletResponse record(

@@ -51,6 +51,9 @@ class FoundationSecurityIntegrationTest {
     private TransactionRepository transactionRepository;
 
     @MockBean
+    private com.finwatch.ledger.application.StatementImportRepository statementImportRepository;
+
+    @MockBean
     private TransactionCategoryRepository transactionCategoryRepository;
 
     @MockBean

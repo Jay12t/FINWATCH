@@ -27,6 +27,21 @@ public final class CountedFlowsSql {
             "WHERE transaction_record.tenant_id = ? AND transaction_record.status = 'POSTED' "
                     + "AND reversal.id IS NULL AND transaction_record.occurred_at >= ? ";
 
+    /** The keys of the entries that cancel a removed statement. */
+    static final String REMOVAL_KEYS = "import-removal:%";
+
+    /**
+     * Leaves out the records of a removed statement and the entries that cancel them, as if it was never imported.
+     *
+     * @param record the name of the transactions table in the query
+     */
+    public static String notRemoved(String record) {
+        return "(" + record + ".idempotency_key NOT LIKE '" + REMOVAL_KEYS + "' AND NOT EXISTS ("
+                + "SELECT 1 FROM financial_transactions removal WHERE removal.tenant_id = " + record + ".tenant_id "
+                + "AND removal.reversal_of_transaction_id = " + record + ".id "
+                + "AND removal.idempotency_key LIKE '" + REMOVAL_KEYS + "'))";
+    }
+
     private CountedFlowsSql() {
     }
 }

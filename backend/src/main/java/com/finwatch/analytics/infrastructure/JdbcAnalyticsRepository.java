@@ -15,6 +15,7 @@ import java.util.UUID;
 import static com.finwatch.ledger.infrastructure.CountedFlowsSql.FROM_FLOWS;
 import static com.finwatch.ledger.infrastructure.CountedFlowsSql.TRACKED_ACCOUNT;
 import static com.finwatch.ledger.infrastructure.CountedFlowsSql.WHERE_COUNTED;
+import static com.finwatch.ledger.infrastructure.CountedFlowsSql.notRemoved;
 
 @Repository
 public class JdbcAnalyticsRepository implements AnalyticsRepository {
@@ -121,7 +122,7 @@ public class JdbcAnalyticsRepository implements AnalyticsRepository {
                         + "ON transaction_record.tenant_id = entry.tenant_id "
                         + "AND transaction_record.id = entry.transaction_id "
                         + "WHERE ledger.tenant_id = ? AND transaction_record.status = 'POSTED' "
-                        + "GROUP BY entry.currency",
+                        + "AND " + notRemoved("transaction_record") + " GROUP BY entry.currency",
                 resultSet -> {
                     first.put(resultSet.getString("currency"), resultSet.getObject("day", LocalDate.class));
                 },

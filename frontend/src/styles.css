@@ -7014,7 +7014,12 @@ body::before {
 /* Statement import */
 .toolbar-actions {
   display: flex;
+  flex: none;
   gap: 10px;
+}
+
+.toolbar-actions .button {
+  white-space: nowrap;
 }
 
 .statement-file {
@@ -7243,8 +7248,16 @@ body::before {
 }
 
 @media (max-width: 720px) {
-  .transactions-page > .button-secondary {
+  .statement-buttons {
+    display: flex;
+    gap: 8px;
+  }
+
+  .statement-buttons .button {
+    flex: 1;
     justify-content: center;
+    padding-inline: 8px;
+    white-space: nowrap;
   }
 
   /* iPhone text boxes under 16px make Safari zoom the whole page in. */

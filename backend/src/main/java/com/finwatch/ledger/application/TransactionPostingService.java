@@ -3,11 +3,14 @@ package com.finwatch.ledger.application;
 import com.finwatch.account.domain.AccountStatus;
 import com.finwatch.account.domain.FinancialAccount;
 import com.finwatch.ledger.application.LedgerPostingService.AccountPair;
+import com.finwatch.ledger.application.StatementImportRepository.ImportedRecord;
 import com.finwatch.ledger.application.StatementImportService.ImportCommand;
 import com.finwatch.ledger.application.StatementImportService.ImportLine;
 import com.finwatch.ledger.application.StatementImportService.ImportResult;
 import com.finwatch.ledger.application.StatementImportService.ImportedTransfer;
 import com.finwatch.ledger.application.StatementImportService.Line;
+import com.finwatch.ledger.application.StatementImportService.Removal;
+import com.finwatch.ledger.application.StatementImportService.Slot;
 import com.finwatch.ledger.domain.EntrySide;
 import com.finwatch.ledger.domain.FinancialTransaction;
 import com.finwatch.ledger.domain.LedgerAccount;
@@ -39,14 +42,17 @@ class TransactionPostingService {
 
     private final TransactionRepository transactions;
     private final TransactionCategoryRepository categories;
+    private final StatementImportRepository imports;
     private final LedgerPostingService ledger;
 
     TransactionPostingService(
             TransactionRepository transactions,
             TransactionCategoryRepository categories,
+            StatementImportRepository imports,
             LedgerPostingService ledger) {
         this.transactions = transactions;
         this.categories = categories;
+        this.imports = imports;
         this.ledger = ledger;
     }
 
@@ -113,12 +119,13 @@ class TransactionPostingService {
         int imported = 0;
         for (ImportLine item : command.lines()) {
             Line line = item.line();
-            String key = StatementImportService.lineKey(command.accountId(), line.source());
-            if (transactions.findByIdempotencyKey(command.tenantId(), key).isPresent()) {
+            Slot slot = StatementImportService.slot(
+                    transactions, imports, command.tenantId(), command.accountId(), line.source());
+            if (slot.transactionId().isPresent()) {
                 continue;
             }
             record(new RecordTransactionCommand(
-                    command.tenantId(), command.actorId(), key, line.type(), command.accountId(), line.amount(),
+                    command.tenantId(), command.actorId(), slot.key(), line.type(), command.accountId(), line.amount(),
                     command.currency(), item.categoryId(), item.description().trim(), line.occurredOn()));
             change = line.type() == TransactionType.INCOME
                     ? change.add(line.amount()) : change.subtract(line.amount());
@@ -136,6 +143,36 @@ class TransactionPostingService {
         }
         return new ImportResult(imported, command.lines().size() - imported,
                 ledger.lockAccount(command.tenantId(), command.accountId()).currentBalance());
+    }
+
+    /**
+     * Cancels everything an import recorded that was not reversed since, on the day each happened, so that past
+     * balances are right too. With the balance correction undone as well, the balance is as if it was never imported.
+     */
+    Removal removeImport(UUID tenantId, UUID actorId, UUID importId) {
+        UUID accountId = imports.findAccountId(tenantId, importId)
+                .orElseThrow(() -> TransactionException.notFound("Imported statement not found."));
+        if (ledger.lockAccount(tenantId, accountId).status() == AccountStatus.ARCHIVED) {
+            throw TransactionException.conflict("Restore this account before deleting a statement from it.");
+        }
+        List<ImportedRecord> records = imports.findRecords(tenantId, importId);
+        if (records.stream().anyMatch(ImportedRecord::claimed)) {
+            throw TransactionException.conflict(
+                    "Your connected bank reported some of these too, so this statement cannot be deleted.");
+        }
+        for (ImportedRecord record : records) {
+            TransactionView original = transactions.findView(tenantId, record.transactionId()).orElseThrow();
+            postReversal(tenantId, actorId, "import-removal:" + original.id(), original,
+                    original.occurredOn().atStartOfDay(ZoneOffset.UTC).toInstant());
+        }
+        int removed = (int) records.stream().filter(ImportedRecord::line).count();
+        if (removed > 0) {
+            ledger.audit(tenantId, actorId, "STATEMENT_REMOVED", Map.of(
+                    "financialAccountId", accountId.toString(),
+                    "statementImportId", importId.toString(),
+                    "removed", String.valueOf(removed)));
+        }
+        return new Removal(removed, ledger.lockAccount(tenantId, accountId).currentBalance());
     }
 
     /**
@@ -285,24 +322,28 @@ class TransactionPostingService {
             throw TransactionException.conflict("Transactions on an archived account cannot be reversed.");
         }
 
-        TransactionView posted = ledger.post(
+        return new PostingResult(postReversal(tenantId, actorId, idempotencyKey, original, Instant.now()), false);
+    }
+
+    private TransactionView postReversal(
+            UUID tenantId, UUID actorId, String idempotencyKey, TransactionView original, Instant occurredAt) {
+        return ledger.post(
                 new FinancialTransaction(
                         UUID.randomUUID(),
                         tenantId,
                         TransactionType.REVERSAL,
                         TransactionStatus.DRAFT,
                         limit("Reversal of " + original.description()),
-                        Instant.now(),
+                        occurredAt,
                         null,
                         actorId,
                         original.categoryId(),
                         null,
                         original.id()),
                 transactions.findJournal(tenantId, original.id()).reversed(),
-                List.of(transactions.financialLedgerAccount(tenantId, account.id())),
+                List.of(transactions.financialLedgerAccount(tenantId, original.accountId())),
                 idempotencyKey,
-                requestHash);
-        return new PostingResult(posted, false);
+                IdempotentSubmission.hash("REVERSAL", actorId, original.id()));
     }
 
     private void validateCategory(RecordTransactionCommand command) {
